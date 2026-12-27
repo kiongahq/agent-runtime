@@ -102,15 +102,18 @@ class GatewayResources(Resources):
         return await self._request("POST", f"/agent-api-connections/{_segment(connection_id)}/invoke", payload)
 
     async def knowledge_dimensions(self, knowledge_base_id: str) -> int | None:
-        # "for=agents" adds local indexes. A gateway without them ignores it.
-        listing = await self._request("GET", "/knowledge-bases?for=agents")
-        for item in listing.get("items", []) if isinstance(listing, dict) else []:
-            if isinstance(item, dict) and item.get("id") == knowledge_base_id:
-                if item.get("backend") == "local":
-                    return None
-                dimensions = item.get("dimensions")
-                if isinstance(dimensions, int) and 1 <= dimensions <= 65536:
-                    return dimensions
+        # "for=agents" adds local indexes, and there can be many of them. Ask for
+        # them only when the base is not a vector base, so a graph without local
+        # knowledge never depends on their number. An older gateway ignores it.
+        for path in ("/knowledge-bases", "/knowledge-bases?for=agents"):
+            listing = await self._request("GET", path)
+            for item in listing.get("items", []) if isinstance(listing, dict) else []:
+                if isinstance(item, dict) and item.get("id") == knowledge_base_id:
+                    if item.get("backend") == "local":
+                        return None
+                    dimensions = item.get("dimensions")
+                    if isinstance(dimensions, int) and 1 <= dimensions <= 65536:
+                        return dimensions
         raise ResourceError(404, "knowledge base not found")
 
     async def search_knowledge(self, knowledge_base_id: str, vector: list[float], limit: int) -> list[dict[str, Any]]:
@@ -120,9 +123,13 @@ class GatewayResources(Resources):
         try:
             return await self._search(knowledge_base_id, {"query": query, "limit": limit})
         except ResourceError as error:
-            if error.status != 422:
-                raise
-            raise ResourceError(422, "this knowledge base needs a search query of 1 to 4000 characters") from None
+            if error.status == 422:
+                raise ResourceError(422, "this knowledge base needs a search query of 1 to 4000 characters") from None
+            if error.status == 403:
+                raise ResourceError(
+                    403, "Kionga refused this knowledge search: check project access, the selected sources and guardrails"
+                ) from None
+            raise
 
     async def _search(self, knowledge_base_id: str, payload: dict[str, Any]) -> list[dict[str, Any]]:
         result = await self._request("POST", f"/knowledge-bases/{_segment(knowledge_base_id)}/search", payload)

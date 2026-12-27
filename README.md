@@ -83,8 +83,9 @@ goes through the Kionga gateway, which checks project access on each call and
 adds credentials server-side; no secret ever enters a graph or this process.
 A knowledge node embeds its query with the SDK hashing embedder and sends the
 vector. When the gateway lists the base with backend `local`, the node sends the
-query text instead (1 to 4000 characters) and nothing is embedded. A gateway that
-lists no local bases sees no change in search requests.
+query text instead (1 to 4000 characters) and nothing is embedded. Local bases are
+listed only when a graph names a base that is not a vector base, so graphs that use
+only vector bases make the same requests as before.
 
 **Playground runner.** The gateway runs drafts on a separate service:
 

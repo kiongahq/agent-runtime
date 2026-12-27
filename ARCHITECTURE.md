@@ -58,8 +58,9 @@ The agent server.
   `conditions.parse` is the `operator:argument` grammar; `engine.run_graph` runs a
   graph in topological order and yields contract run events with redacted,
   truncated previews; `resources.GatewayResources` makes every resource call
-  through the gateway with bounded responses and no redirects. It lists knowledge
-  bases with `?for=agents`: a `local` base is searched by text, any other by vector.
+  through the gateway with bounded responses and no redirects. It looks a
+  knowledge base up in the plain listing first and adds `?for=agents` only when it is
+  not there: a `local` base is searched by text, any other by vector.
 - `designer.py`: the playground runner (`POST /runs`, newline-delimited JSON
   events), authenticated by `KIONGA_DESIGNER_RUNNER_TOKEN`, with a run-scoped gateway
   credential per request, disconnect cancellation and a concurrency cap.
