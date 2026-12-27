@@ -31,16 +31,15 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
 import os
 import re
 import time
-from email.utils import parsedate_to_datetime
-from typing import Annotated, Any, Callable, Iterator, Literal
+from typing import Annotated, Any, Callable, Literal
 
 from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+from .model_errors import chain, describe
 from .native_graph.engine import redact
 
 logger = logging.getLogger("kionga.agent_turns")
@@ -50,7 +49,6 @@ PLATFORM_MODEL = "llm"
 MAX_BODY_BYTES = 64 * 1024 * 1024
 MAX_CONTENT = 1024 * 1024
 MAX_EMBEDDING_BODY_BYTES = 1024 * 1024
-MAX_RETRY_AFTER_SECONDS = 86400
 CAPACITY_RETRY_SECONDS = 5
 DISCONNECT_POLL_SECONDS = 0.5
 DEFAULT_MAX_ACTIVE = 32
@@ -60,13 +58,6 @@ TOOL_NAME_MATCH = re.compile(TOOL_NAME)
 # Ids this runner returns. Stricter than the contract's request limit, because Anthropic
 # refuses anything else when the transcript comes back.
 TOOL_CALL_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
-PROVIDER_CODE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
-# Matched by class name across the MRO so this works for the openai and anthropic SDKs
-# and for whichever HTTP client they use, without importing any of them.
-CONNECTION_ERRORS = {
-    "APIConnectionError", "APITimeoutError", "ConnectError", "ConnectTimeout", "ConnectionError",
-    "ReadError", "ReadTimeout", "RemoteProtocolError", "TimeoutError", "TimeoutException", "TransportError",
-}
 
 
 class TurnError(Exception):
@@ -261,88 +252,12 @@ def _model_name(reply: Any, llm: Any) -> str:
     return "unknown"
 
 
-def _chain(error: BaseException) -> Iterator[BaseException]:
-    seen: set[int] = set()
-    current: BaseException | None = error
-    while current is not None and id(current) not in seen and len(seen) < 16:
-        seen.add(id(current))
-        yield current
-        current = current.__cause__ or current.__context__
-
-
-def _status(error: BaseException) -> int | None:
-    for value in (getattr(error, "status_code", None), getattr(getattr(error, "response", None), "status_code", None)):
-        if isinstance(value, int) and not isinstance(value, bool):
-            return value
-    return None
-
-
-def parse_retry_after(headers: Any, now: float | None = None) -> int | None:
-    """Whole seconds to wait, or None so the gateway applies its own backoff.
-
-    Accepts ``retry-after-ms``, delta seconds and the HTTP date form. A value of zero or
-    less, or anything unparseable, is None: honoring it would mean retrying at once.
-    """
-    if headers is None:
-        return None
-    try:
-        millis, value = headers.get("retry-after-ms"), headers.get("retry-after")
-    except AttributeError:
-        return None
-    seconds: float | None = None
-    try:
-        if millis is not None:
-            seconds = float(millis) / 1000
-        elif value is not None:
-            seconds = float(value)
-    except (TypeError, ValueError):
-        seconds = None
-    if seconds is None and isinstance(value, str):
-        try:
-            seconds = parsedate_to_datetime(value).timestamp() - (time.time() if now is None else now)
-        except (TypeError, ValueError):
-            return None
-    if seconds is None or not math.isfinite(seconds) or seconds <= 0:
-        return None
-    return min(math.ceil(seconds), MAX_RETRY_AFTER_SECONDS)
-
-
 def classify(error: BaseException) -> TurnError:
     """Reduce any provider failure to a contract error, reading only safe attributes."""
-    for item in _chain(error):
+    for item in chain(error):
         if isinstance(item, TurnError):
             return item
-    for item in _chain(error):
-        status = _status(item)
-        if status is not None:
-            return _classify_status(item, status)
-    names = {cls.__name__ for item in _chain(error) for cls in type(item).__mro__}
-    if names & CONNECTION_ERRORS:
-        return TurnError("provider_unavailable", f"could not reach the model provider ({type(error).__name__})")
-    if "MissingLLMConfiguration" in names:
-        # The SDK's message names environment variables only.
-        return TurnError("model_error", f"model backend is not configured: {error}")
-    return TurnError("model_error", f"model call failed ({type(error).__name__})")
-
-
-def _classify_status(error: BaseException, status: int) -> TurnError:
-    kind = type(error).__name__
-    code = getattr(error, "code", None)
-    detail = f"HTTP {status}, {kind}"
-    if isinstance(code, str) and PROVIDER_CODE.match(code):
-        detail += f", {code}"
-    retry_after = parse_retry_after(getattr(getattr(error, "response", None), "headers", None))
-    if status == 429:
-        if code == "insufficient_quota":
-            return TurnError("provider_unavailable", f"model provider quota is exhausted ({detail})", retry_after)
-        return TurnError("rate_limited", f"model provider rate limit ({detail})", retry_after)
-    if status >= 500 or status in (408, 409):
-        return TurnError("provider_unavailable", f"model provider is unavailable ({detail})", retry_after)
-    if status in (401, 403):
-        return TurnError("model_error", f"model provider refused the configured credentials ({detail})")
-    if status == 404:
-        return TurnError("model_error", f"model provider does not know the configured model ({detail})")
-    return TurnError("invalid_request", f"model provider rejected the request ({detail})")
+    return TurnError(*describe(error))
 
 
 async def run_turn(llm: Any, payload: AgentTurnRequest, timeout: float | None = None) -> dict[str, Any]:

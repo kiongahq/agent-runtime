@@ -155,8 +155,6 @@ def create_app(
             raise HTTPException(status_code=422, detail={"error": "invalid_criteria", "message": str(error)}) from None
         except JudgeError as error:
             raise HTTPException(status_code=502, detail={"error": "judge_failed", "message": str(error)}) from None
-        except Exception as error:  # provider outage, quota, network
-            raise HTTPException(status_code=502, detail={"error": "judge_failed", "message": f"judge model call failed: {type(error).__name__}"}) from None
         backend, model_name = judge_backend()
         return {**result, "judge": {"backend": backend, "model": model_name or "default", "rubric_version": RUBRIC_VERSION}}
 

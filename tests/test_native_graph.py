@@ -94,6 +94,27 @@ LINEAR = [("input", "input"), ("prompt", "prompt", {"template": "Say hi to {inpu
 LINEAR_EDGES = [("input", "prompt"), ("prompt", "model"), ("model", "output")]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streams", [True, False])
+@pytest.mark.parametrize("failure, reason", [
+    (ValueError("secret answer"), "the model provider gave no usable answer; its log may say why (ValueError)"),
+    (ConnectionError("secret host"), "could not reach the model provider (ConnectionError)"),
+])
+async def test_a_failed_model_call_says_what_happened(failure, reason, streams):
+    class Broken:
+        async def ainvoke(self, messages):
+            raise failure
+
+    async def astream(self, messages):
+        raise failure
+        yield  # makes this a stream
+
+    if streams:
+        Broken.astream = astream
+    events = await collect(graph(LINEAR, LINEAR_EDGES), llm_factory=Broken)
+    assert final(events)["error"]["message"].endswith(reason) and "secret" not in json.dumps(events)
+
+
 # Contract copies --------------------------------------------------------------
 
 @pytest.mark.skipif(not CONTRACTS.is_dir(), reason="sibling contracts checkout not present")

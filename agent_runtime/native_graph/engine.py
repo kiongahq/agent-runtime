@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable
 
+from ..model_errors import describe
 from ..reporting import Usage
 from . import conditions, registry
 from .resources import ResourceError, Resources
@@ -353,7 +354,7 @@ class Executor:
         except NodeError:
             raise
         except Exception as error:
-            raise NodeError("node_error", f"model call failed: {type(error).__name__}") from None
+            raise NodeError("node_error", describe(error)[1]) from None
         if reply is None:
             raise NodeError("node_error", "model returned no output")
         metadata = getattr(reply, "usage_metadata", None) or {}

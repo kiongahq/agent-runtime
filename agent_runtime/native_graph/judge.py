@@ -19,6 +19,7 @@ import os
 import re
 from typing import Any
 
+from ..model_errors import describe
 from ..reporting import Usage
 from .engine import redact
 
@@ -95,7 +96,10 @@ async def judge(llm, *, criteria: list[str], request: str, reply: str, reference
     input_tokens = output_tokens = 0
     last: JudgeError | None = None
     for _ in range(2):  # one retry for a malformed verdict
-        result = await llm.ainvoke(messages)
+        try:
+            result = await llm.ainvoke(messages)
+        except Exception as error:  # provider outage, quota, network, or no usable answer
+            raise JudgeError(f"the judge model gave no score: {describe(error)[1]}") from None
         metadata = getattr(result, "usage_metadata", None) or {}
         input_tokens += int(metadata.get("input_tokens", 0))
         output_tokens += int(metadata.get("output_tokens", 0))
