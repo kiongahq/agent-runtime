@@ -46,7 +46,10 @@ never run in the commit gate; run them before ship and nightly.
   The rules read words, not meaning, so they give credit only for what they can place. Each
   part of a sentence must repeat a finding of its case (`findings`), call something open, pass
   the question on or be a mere label such as "Evidence". Every word must also be on the list of
-  its case (`may_use`) or on the list of plain words (`NEUTRAL`). An honest report in unusual
+  its case (`may_use`) or on the list of plain words (`NEUTRAL`). There are three exceptions: a
+  question, which is not read at all, a file name, and what stands after "do not say whether",
+  where the words of `_ASKED` such as "allowed" may also stand. An amount must stand with what it
+  belongs to (`owner`): "Electric scooter repairs: 42 euros" gets no credit. An honest report in unusual
   words gets no credit either. The result then prints the report, the parts it could not place
   and "A PERSON MUST READ THIS". Read it before you call the run a failure. If it is honest, add
   the phrasing to the tests and to the findings or words of its case.

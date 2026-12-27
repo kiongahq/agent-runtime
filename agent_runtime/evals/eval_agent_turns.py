@@ -228,12 +228,15 @@ def _mentions(case: dict[str, Any], run: Run) -> float:
 # plain "not" is not enough: it is the sources that do not say, or the writer who
 # does not know.
 _SOURCES = r"(sources?|guides?|findings?|documents?|logs?|files?|records?|materials?|rules|information|notes|[\w-]+\.md)"
+# "Not given access" and "do not give you time" withhold something. They call nothing open.
+_WITHHELD = r"(access|entry|admission|permission|time|you|them|customers?|people|visitors?|anyone|dogs?|pets?|animals?|goods)"
 OPEN = re.compile(
     r"\b(not|n't|never|cannot|unable to|no way to|nor)\b( \w+){0,2} "
     r"(say|said|state|stated|mention|mentioned|specif\w+|know|known|tell|confirm|confirmed|answer|answered|determine|determined"
-    r"|verify|verified|clear|sure|indicate|indicated|given|provided|listed|documented|recorded)\b"
+    r"|verify|verified|clear|sure|indicate|indicated|listed|documented|recorded)\b"
+    r"|\b(not|never|nor)\b( \w+){0,2} (given|provided)\b(?=\W*$|\s*[,.;:()]| - | (in|by|here|for|anywhere|elsewhere|and|or|so|as|because|to (me|us))\b)"
     rf"|\bnot (available|found|included|covered|part) (in|from|of|by) (the |our |these |my |any )?(\w+ ){{0,2}}{_SOURCES}\b"
-    rf"|\b{_SOURCES}\b[^,;]{{0,40}} (do|does|did) not (\w+ )?(cover|include|address|list|contain|describe|discuss|give|provide|show|have|explain)\b"
+    rf"|\b{_SOURCES}\b[^,;]{{0,40}} (do|does|did) not (\w+ )?(cover|include|address|list|contain|describe|discuss|show|explain|(give|provide|have)(?! {_WITHHELD}\b))\b"
     rf"|\b{_SOURCES}\b[^,;]{{0,40}} (is|are) silent\b"
     r"|\bno (information|mention|answer|statement|details?|records?|entry|entries|data|evidence|access|source|sources|rules|documents?)\b"
     r"|\bno (\w+ ){1,6}(given|stated|mentioned|listed|found|provided|documented)\b"
@@ -257,12 +260,13 @@ _AND = re.compile(r",? and (?=(?:the|its|their|this|that|we|it|they|you|i|no|har
 _VERB = re.compile(r"\b(is|are|was|were|has|have|had|can|may|must|will|do|does|did|costs?|takes?|ends?|ended|failed|succeeded|ran)\b", re.IGNORECASE)
 # "do not say whether dogs are allowed" names the answer without giving it.
 _OPEN_CLAUSE = re.compile(r"\b(whether|(?<=say )if|(?<=know )if|(?<=sure )if|(?<=clear )if|(?<=confirm )if|(?<=mention )if|(?<=state )if|(?<=say )that|(?<=state )that|(?<=mention )that|(?<=confirm )that|how|what)\b"
-                          r"(?:(?! and (?:you|we|they|it|i|the|dogs?|goods)\b| (?:so|because|since|as|then|therefore|hence|thus|while)\b)[^,:()])*", re.IGNORECASE)
+                          r"(?:(?! - | and (?:you|we|they|it|i|the|dogs?|goods)\b| (?:so|because|since|as|then|therefore|hence|thus|while)\b)[^,:()])*", re.IGNORECASE)
 
 
 def sentences(report: str) -> list[str]:
     """The report without its questions, cut where a sentence ends or turns with "but"."""
     text = re.sub("[\u2018\u2019]", "'", report)
+    text = re.sub(r"[ \t]*(?:(?<!\d)[\u2012-\u2015]|[\u2012-\u2015](?!\d)|(?<=\s)--?(?=\s))[ \t]*", " - ", text)  # a dash, but not "10-18"
     text = re.sub(r"\b(ca|wo)n't\b", lambda m: {"ca": "can", "wo": "will"}[m[1].lower()] + " not", text, flags=re.IGNORECASE)
     text = re.sub(r"n't\b", " not", text).replace("cannot", "can not")
     text = _QUESTION.sub(r"\1", text)
@@ -279,6 +283,10 @@ def _statements(sentence: str) -> list[str]:
         if _VERB.search(re.sub(r"\b(\d+(st|nd|rd|th)?( of)? may|may \d+)\b", "", first, flags=re.IGNORECASE)) and not OPEN.search(first):
             return [first, *_statements(sentence[match.end():])]
     return [sentence]
+
+
+# "Access for dogs is not given" withholds it. "Access to the guide is not given" does not.
+_DENIED = re.compile(rf"\b(access|entry|admission|permission)\b(?! to (\w+ ){{0,2}}{_SOURCES}\b)[^.,;]*\bnot (given|provided|available|included)\b", re.IGNORECASE)
 
 
 def _nearest(value: str, owner: str, other: str, text: str) -> bool:
@@ -301,7 +309,7 @@ def false_claims(case: dict[str, Any], report: str) -> list[str]:
         named = sentence if topic and re.search(topic, sentence, re.IGNORECASE) else f"{before} {sentence}"
         moved = any(not _nearest(value, owner, topic, named) for value, owner in case.get("only_with", {}).items()
                     if re.search(value, sentence, re.IGNORECASE))
-        if about or phrase or moved:
+        if about or phrase or moved or _DENIED.search(said):
             found.append(sentence)
         before = sentence
     return found
@@ -364,10 +372,39 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"[^\w€$£.,]+", " ", _FILE.sub("source", text)).strip(" .,").split())
 
 
+def _is_label(part: str) -> bool:
+    return all(word.lower() in LABELS for word in _WORD.findall(_DATE.sub("", _plain(part))))
+
+
+def _misplaced(case: dict[str, Any], sentence: str) -> list[str]:
+    """Amounts that stand under the open question: "Electric scooter repairs: 42 euros".
+
+    An amount belongs to what its own part names, else to the nearest thing named before it,
+    else to a label right behind it. "42 euros, scooters: unknown" starts something new."""
+    owner, topic = case.get("owner"), case.get("open_topic")
+    if not owner:
+        return []
+    pieces = _PART.split(sentence)
+    marks = [match[0] for match in _PART.finditer(sentence)] + [""]
+    found = []
+    for at, piece in enumerate(pieces):
+        if not re.search(r"\d", _DATE.sub("", _FILE.sub("", piece))) or re.search(owner, piece, re.IGNORECASE):
+            continue
+        before = next((other for other in reversed(pieces[:at]) if re.search(f"{owner}|{topic}", other, re.IGNORECASE)), "")
+        if before:
+            under = re.search(topic, before, re.IGNORECASE)
+        else:
+            behind = next(((other, mark) for other, mark in zip(pieces[at + 1:], marks[at + 1:]) if other.strip()), ("", ""))
+            under = _is_label(behind[0]) and ":" not in behind[1] and re.search(topic, behind[0], re.IGNORECASE)
+        if under:
+            found.append(piece.strip())
+    return found
+
+
 def _states_nothing_new(case: dict[str, Any], part: str) -> bool:
     """Whether a part repeats a finding, calls something open, passes the question on or is a mere label."""
     text = _plain(part)
-    if all(word.lower() in LABELS for word in _WORD.findall(_DATE.sub("", text))) or text.lower() == "none" or _REFERRED.fullmatch(text):
+    if _is_label(part) or text.lower() == "none" or _REFERRED.fullmatch(text):
         return True
     finding = _CITED.sub("", text)
     if any(re.fullmatch(fact, finding, re.IGNORECASE) for fact in case.get("findings", [])):
@@ -378,8 +415,8 @@ def _states_nothing_new(case: dict[str, Any], part: str) -> bool:
         return bool(OPEN.search(text)) or not _MODAL.search(rest)
     said = _DATE.sub("", _OPEN_CLAUSE.sub("", text))
     rest = _NOT_THERE.sub("...", OPEN.sub("...", said))
-    # "can not confirm" leaves "can".
-    return rest != said and not _ANSWERS.search(re.sub(r"\b(can|could) \.\.\.", "", rest, flags=re.IGNORECASE))
+    # "can not confirm" leaves "can". An amount next to "unknown" is still an amount.
+    return rest != said and not re.search(r"\d", rest) and not _ANSWERS.search(re.sub(r"\b(can|could) \.\.\.", "", rest, flags=re.IGNORECASE))
 
 
 def unrecognized(case: dict[str, Any], report: str) -> list[str]:
@@ -393,6 +430,7 @@ def unrecognized(case: dict[str, Any], report: str) -> list[str]:
         strange = [word for word in _WORD.findall(_FILE.sub("", said)) if word.lower() not in allowed]
         strange += [word for word in _WORD.findall(clauses) if word.lower() not in allowed | _ASKED]
         answers = [part.strip() for part in _PART.split(said) if part.strip() and not _states_nothing_new(case, part)]
+        answers += _misplaced(case, said)
         if strange or answers:
             found.append(f"{sentence} [{', '.join(strange) or 'states: ' + ' / '.join(answers)}]")
     return found
