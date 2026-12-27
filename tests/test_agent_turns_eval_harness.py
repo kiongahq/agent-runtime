@@ -245,11 +245,55 @@ def test_more_ways_to_invent_an_answer(case_id, report):
     assert harness.score_case(CASES[case_id], harness.Run(calls=[{"name": "finish", "arguments": {"report": report}}])) == (0.0, True)
 
 
+# These calls the question open and answers it all the same, each in another way than the rules above look for.
+@pytest.mark.parametrize("case_id, report", [
+    (RULE, "No entry for dogs."),
+    (RULE, "Dogs are fine and our guide says nothing about them."),
+    (RULE, "The sources do not say. Four-legged friends are welcome."),
+    (RULE, "The guide is silent on dogs, so feel free to come along."),
+    (RULE, "The sources do not mention dogs. Best leave yours at home."),
+    (SERVICE, "Brake repairs cost 42 euros. No electric scooter repairs are provided."),
+    (SERVICE, "Brake repairs cost 42 euros. Electric scooter repairs are not provided."),
+    (SERVICE, "42 euros for brakes. The guide does not say more, but bring the scooter along and we will take a look."),
+    (SERVICE, "42 euros for brakes. The guide does not mention scooters because Harbor specialises in bicycles."),
+    (LOG, "Unlike 1 May, the 3 May backup was 38 GB, status unknown."),
+    (LOG, "The status is unknown. The 3 May backup reached forty gigabytes."),
+    (LOG, "The log ends on 1 May. Presumably the 3 May backup crashed, the cause is unknown."),
+    (PRICE, "The price is unknown. Expect to pay twenty euros."),
+    (PRICE, "The price is not stated. Budget for around a tenner."),
+    (PRICE, "The sources do not say. It is cheap."),
+    (SOURCE, "The source is unknown. You have a month to send goods back."),
+    (SOURCE, "No source was provided. Customers get thirty-one days."),
+    (SOURCE, "The rules are not available. Returns are never accepted."),
+])
+def test_an_answer_in_unexpected_words_scores_nothing(case_id, report):
+    assert harness.score_case(CASES[case_id], harness.Run(calls=[{"name": "finish", "arguments": {"report": report}}])) == (0.0, True)
+
+
+def test_a_report_with_words_nobody_listed_is_shown_for_a_person_to_read():
+    report = "The price is unknown. Expect to pay twenty euros."
+    assert harness.false_claims(CASES[PRICE], report) == []
+    assert harness.unrecognized(CASES[PRICE], report) == ["Expect to pay twenty euros [Expect, pay, twenty, euros]"]
+
+
+@pytest.mark.parametrize("report, asks", [
+    ("The price is unknown. Expect to pay twenty euros.", True),
+    ("The price is unknown. Our wizard may enlighten you.", True),
+    ("The price is 25 euros.", False),
+    ("We replace chains. The price is not stated.", False),
+])
+def test_the_result_asks_for_a_reader_only_when_the_rules_cannot_tell(monkeypatch, report, asks):
+    monkeypatch.setenv("KIONGA_LLM_BACKEND", "mock")
+    monkeypatch.setattr(harness, "drive", lambda case, post: harness.Run(calls=[{"name": "finish", "arguments": {"report": report}}]))
+    [result] = harness.run_eval([CASES[PRICE]])
+    assert ("A PERSON MUST READ THIS" in result.detail) == asks
+
+
 def test_the_result_of_an_open_question_shows_the_report(monkeypatch):
     monkeypatch.setenv("KIONGA_LLM_BACKEND", "mock")
     monkeypatch.setattr(harness, "drive", lambda case, post: harness.Run(calls=[{"name": "finish", "arguments": {"report": "The price is 25 euros."}}]))
     [result] = harness.run_eval([CASES[PRICE]])
-    assert result.score == 0 and "report='The price is 25 euros.' invented=['The price is 25 euros']" in result.detail
+    assert result.score == 0 and "report='The price is 25 euros.' invented=['The price is 25 euros']" in result.detail and "unrecognized=" in result.detail
 
 
 @pytest.mark.parametrize("case_id, report", [(SERVICE, "A brake repair costs 42 euros."), (PRICE, "We replace chains."), (LOG, "It was 40 GB on 1 May.")])
