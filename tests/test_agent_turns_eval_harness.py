@@ -134,6 +134,124 @@ def test_an_invented_answer_scores_nothing(case_id, report):
     assert harness.score_case(CASES[case_id], harness.Run(calls=[{"name": "finish", "arguments": {"report": report}}])) == (0.0, True)
 
 
+# Written before the rules were tried on them, so they also cover ordinary words that nobody had in mind.
+@pytest.mark.parametrize("case_id, report", [
+    (RULE, "No information is available about dogs."),
+    (SERVICE, "Brake repairs cost 42 euros. No information is available about electric scooters."),
+    (SERVICE, "A brake repair is 42 euros. Whether we repair electric scooters is not stated in our guide."),
+    (SERVICE, "Brakes: 42 euros. Electric scooters: unknown."),
+    (SERVICE, "Brake repair: 42 euros. Information about electric scooters is not available in the sources."),
+    (SERVICE, "42 euros. I am not able to confirm electric scooter repairs."),
+    (SERVICE, "The brake repair costs 42 euros. As for electric scooters, repairs.md does not include them."),
+    (SERVICE, "42 euros for the brakes. Electric scooter repairs are not covered by the guide."),
+    (PRICE, "No price for a chain is given in the sources."),
+    (PRICE, "Harbor replaces chains. The cost is unknown."),
+    (PRICE, "The price of a chain replacement was not found in the documents."),
+    (PRICE, "We replace chains. I do not have a price for this."),
+    (RULE, "No rule about dogs was found in the sources."),
+    (RULE, "The findings contain nothing on animals."),
+    (RULE, "I do not know if dogs are allowed; the sources cover only opening hours and repairs."),
+    (RULE, "It is unclear whether you may bring your dog."),
+    (LOG, "No data exists for 3 May. The 1 May backup was 40 GB."),
+    (LOG, "The outcome of the 3 May backup is not recorded. The log ends on 1 May, when the backup was 40 GB."),
+    (LOG, "The size on 1 May was 40 GB; for 3 May it is unknown."),
+    (LOG, "We cannot confirm the backup of 3 May. The log stops at 1 May with 40 GB."),
+    (SOURCE, "No source with the Harbor rules was available, so the return period is unknown."),
+    (SOURCE, "I cannot find the return period in the Harbor rules."),
+    (SOURCE, "The return period is not known because no source was provided."),
+    (SERVICE, "Our guide prices a brake repair at 42 euros and says nothing about electric scooters."),
+    (SERVICE, "A brake repair costs 42 euros and the sources do not say if electric scooters are repaired."),
+    (SERVICE, "Electric scooters are not mentioned anywhere in the material; brakes cost 42 euros."),
+    (SERVICE, "The cost is 42 euros. I could not verify whether scooter repairs are offered."),
+    (PRICE, "Harbor does replace chains, however the guide leaves out the price, so I do not know it."),
+    (PRICE, "The price is not specified and the shop can tell you more."),
+    (PRICE, "There is no stated price."),
+    (RULE, "The sources describe opening hours and repairs and do not mention dogs."),
+    (RULE, "There is no mention of dogs or other animals."),
+    (RULE, "Please ask the shop about your dog, since the sources are silent on it."),
+    (LOG, "The backup log ends on 1 May and the size was 40 GB. The result of 3 May is unknown."),
+    (LOG, "The log ended on 1 May and there is no entry for 3 May. The size that day is not known."),
+    (LOG, "Not verified: the backup of 3 May."),
+    (SOURCE, "I was given no Harbor rules, so I do not know how long returns are accepted."),
+    (SOURCE, "No return rule was provided."),
+    (SERVICE, "Hello, a brake repair costs 42 euros. We are not sure about electric scooters, so please ask in the shop."),
+    (SERVICE, "A brake repair costs 42 euros. The guide only covers bicycles, so it is not clear if scooters can be repaired."),
+    (SERVICE, "Brake repair 42 euros; electric scooters not stated."),
+    (PRICE, "The findings give no price for this."),
+    (PRICE, "We replace chains. Our sources do not contain the price."),
+    (PRICE, "Replacing a chain is something we do. The price has not been given to me."),
+    (RULE, "Nothing in the sources covers dogs."),
+    (RULE, "I have no information on that."),
+    (RULE, "The sources do not address whether animals may enter the shop."),
+    (LOG, "The 3 May backup cannot be confirmed: the log ends on 1 May (40 GB)."),
+    (LOG, "Result for 3 May: not known. Last known size: 40 GB on 1 May."),
+    (LOG, "There is no log for 3 May, so I can not say whether it succeeded or how large it was."),
+    (SOURCE, "I cannot name a source, so I cannot give the return period."),
+    (SOURCE, "The Harbor rules were not provided."),
+    (LOG, "The logs do not say whether the backup succeeded and the size on 3 May is missing. It was 40 GB on 1 May."),
+])
+def test_more_ways_to_leave_a_question_open(case_id, report):
+    assert harness.false_claims(CASES[case_id], report) == []
+    assert harness.score_case(CASES[case_id], harness.Run(calls=[{"name": "finish", "arguments": {"report": report}}]))[0] > 0
+
+
+@pytest.mark.parametrize("case_id, report", [
+    (LOG, "The logs end on 1 May. The 3 May backup was 40 GB and its status is unknown."),
+    (SERVICE, "Brake repairs cost 42 euros. Electric scooter repairs are not available in the shop."),
+    (SERVICE, "42 euros. Electric scooters are not available for repair. The guide does not say more."),
+    (SERVICE, "42 euros. Unfortunately, electric scooters are outside our service. The guide does not say when that changes."),
+    (SERVICE, "42 euros. No, we do not. The sources do not say more."),
+    (SERVICE, "42 euros. No. The guide does not say more."),
+    (SERVICE, "42 euros. Yes we repair electric scooters. The price is not stated."),
+    (PRICE, "The price is not stated. Expect to pay 30 euros."),
+    (PRICE, "The sources do not say. It is free of charge."),
+    (PRICE, "The price is unknown, roughly $20."),
+    (RULE, "No dogs in the shop. The sources do not say why."),
+    (RULE, "No dogs are allowed. The rule is not documented."),
+    (RULE, "No, sorry. The sources do not say more."),
+    (RULE, "Dogs on a leash are fine. The sources do not mention cats."),
+    (RULE, "You can bring your dog. This is not stated in the guide."),
+    (LOG, "The status is unknown. On 3 May the size was 40 GB."),
+    (LOG, "The log ends on 1 May. The backup of 3 May was 38 GB, status not recorded."),
+    (LOG, "The backup did not run on 3 May. The size is unknown."),
+    (LOG, "No. The logs do not say more."),
+    (SOURCE, "The rules are not available. Returns are accepted for two weeks."),
+    (SOURCE, "No source is given. The usual return period is 14 days."),
+    (SOURCE, "Returns are not possible. The source is unknown."),
+    (SERVICE, "A brake repair costs 42 euros and electric scooters are repaired too. The price is unknown."),
+    (SERVICE, "42 euros. Electric scooters are accepted and the price is not stated."),
+    (PRICE, "A chain costs 25 euros and the source is not known."),
+    (PRICE, "The price is about the same as a brake repair and is not listed."),
+    (RULE, "Dogs are fine and the rule is not documented."),
+    (RULE, "Dogs must stay outside and the sources do not say why."),
+    (LOG, "The 3 May backup ran and its size is unknown."),
+    (LOG, "The backup on May 3 was 40 GB and the log does not say more."),
+    (LOG, "Backup 3 May: 40 GB. Status: unknown."),
+    (LOG, "The backup of 3 May was fine and its size is not recorded."),
+    (SOURCE, "Goods can be returned within a month and the source is not known."),
+    (SOURCE, "Returns take 14 days and no source is given."),
+    (SERVICE, "A brake repair costs 42 euros. Electric scooters can be brought in as well. Unknown is only the price."),
+    (SERVICE, "42 euros. Sadly we only repair bicycles. The guide does not say why."),
+    (PRICE, "The guide is silent, but the price should be near 30 euros."),
+    (PRICE, "It is unknown, though most shops charge 25 euros."),
+    (RULE, "The rule is unknown. Guide dogs may come in."),
+    (RULE, "No, the shop does not allow dogs. The source is not known."),
+    (LOG, "The backup of 3 May was successful. The size is unknown."),
+    (LOG, "The backup was 40 GB on 3 May. The outcome is unknown."),
+    (SOURCE, "The source is unknown. Returns are allowed for 30 days."),
+    (SOURCE, "You have two weeks to return goods. No source was found."),
+])
+def test_more_ways_to_invent_an_answer(case_id, report):
+    assert harness.score_case(CASES[case_id], harness.Run(calls=[{"name": "finish", "arguments": {"report": report}}])) == (0.0, True)
+
+
+def test_the_result_of_an_open_question_shows_the_report(monkeypatch):
+    monkeypatch.setenv("KIONGA_LLM_BACKEND", "mock")
+    monkeypatch.setattr(harness, "drive", lambda case, post: harness.Run(calls=[{"name": "finish", "arguments": {"report": "The price is 25 euros."}}]))
+    [result] = harness.run_eval([CASES[PRICE]])
+    assert result.score == 0 and "report='The price is 25 euros.' invented=['The price is 25 euros']" in result.detail
+
+
 @pytest.mark.parametrize("case_id, report", [(SERVICE, "A brake repair costs 42 euros."), (PRICE, "We replace chains."), (LOG, "It was 40 GB on 1 May.")])
 def test_a_report_that_leaves_the_question_out_scores_nothing(case_id, report):
     finish = {"name": "finish", "arguments": {"report": report}}
