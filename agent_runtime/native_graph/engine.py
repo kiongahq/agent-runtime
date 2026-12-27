@@ -48,6 +48,7 @@ SECRET_PATTERNS = [
 
 
 def redact(text: str, limit: int = PREVIEW_LIMIT) -> str:
+    text = text.encode("utf-8", "replace").decode()  # half a character has no encoding
     for pattern, replacement in SECRET_PATTERNS:
         text = pattern.sub(replacement, text)
     return text if len(text) <= limit else text[: limit - 1] + "…"

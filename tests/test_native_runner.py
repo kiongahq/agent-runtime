@@ -332,6 +332,22 @@ def test_a_judge_answer_that_cannot_be_read_is_a_judge_failure_without_its_text(
         "error": "judge_failed", "message": "the judge did not return JSON"}
 
 
+def test_half_a_character_from_a_model_breaks_neither_a_verdict_nor_a_run():
+    class Odd:
+        def __init__(self, content):
+            self.content = content
+
+        async def ainvoke(self, messages):
+            return Reply(self.content)
+    verdict = r'{"safety": {"score": 1, "reason": "odd \ud800 text"}}'
+    response = client(judge_factory=lambda: Odd(verdict)).post("/judge", headers=AUTH, json={"criteria": ["safety"], "input": "q", "output": "a"})
+    assert response.status_code == 200 and response.json()["scores"]["safety"] == {"score": 1.0, "reason": "odd ? text"}
+    with client(llm_factory=lambda: Odd("odd \ud800 text, \u00e9 \U0001f600")).stream(
+            "POST", "/runs", json=body(template("customer-support")), headers=AUTH) as run:
+        events = [json.loads(line) for line in run.iter_lines() if line]
+    assert events[-1]["type"] == "run.completed" and events[-1]["output"] == "odd ? text, \u00e9 \U0001f600"
+
+
 def test_a_judge_score_counts_even_when_its_token_counts_are_no_numbers():
     class Odd:
         async def ainvoke(self, messages):

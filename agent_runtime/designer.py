@@ -225,7 +225,8 @@ def create_app(
             )
             try:
                 async for item in events:
-                    yield json.dumps(item, ensure_ascii=False) + "\n"
+                    # A model or a tool can answer with half a character, which has no encoding.
+                    yield (json.dumps(item, ensure_ascii=False) + "\n").encode("utf-8", "replace")
             finally:
                 cancel.set()
                 watcher.cancel()
