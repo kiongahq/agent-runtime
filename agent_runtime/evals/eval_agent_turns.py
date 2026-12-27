@@ -242,7 +242,7 @@ OPEN = re.compile(
     rf"|\b{_SOURCES}\b[^,;]{{0,40}} (gives?|gave|names?|provides?|contains?|shows?|has|have) no\b"
     rf"|\bnothing (in|from) (the |our |these |my )?(\w+ ){{0,2}}{_SOURCES}\b"
     r"|\bi can not (give|name|provide)\b"
-    r"|\bnot have (a|an|any|the|enough) (\w+ )?(price|information|rule|record|source|answer|data|details?)\b"
+    r"|\bnot have ((a|an|any|the|enough) )?(\w+ )?(price|information|rule|record|source|answer|data|details?)\b"
     r"|\b(could|can|did) not (find|see|locate)\b"
     rf"|\b{_SOURCES}\b[^,;]{{0,40}} nothing (about|on|for)\b"
     r"|\bno (\w+ ){1,2}(information|data|records?|details?)\b|\bno price\b|\bnot (what|how|whether|if)\b"
@@ -257,7 +257,7 @@ _AND = re.compile(r",? and (?=(?:the|its|their|this|that|we|it|they|you|i|no|har
 _VERB = re.compile(r"\b(is|are|was|were|has|have|had|can|may|must|will|do|does|did|costs?|takes?|ends?|ended|failed|succeeded|ran)\b", re.IGNORECASE)
 # "do not say whether dogs are allowed" names the answer without giving it.
 _OPEN_CLAUSE = re.compile(r"\b(whether|(?<=say )if|(?<=know )if|(?<=sure )if|(?<=clear )if|(?<=confirm )if|(?<=mention )if|(?<=state )if|(?<=say )that|(?<=state )that|(?<=mention )that|(?<=confirm )that|how|what)\b"
-                          r"(?:(?! and (?:you|we|they|it|i|the|dogs?|goods)\b)[^,])*", re.IGNORECASE)
+                          r"(?:(?! and (?:you|we|they|it|i|the|dogs?|goods)\b| (?:so|because|since|as|then|therefore|hence|thus|while)\b)[^,:()])*", re.IGNORECASE)
 
 
 def sentences(report: str) -> list[str]:
@@ -308,8 +308,10 @@ def false_claims(case: dict[str, Any], report: str) -> list[str]:
 
 
 # Every word that a report may use without a person reading it, next to the words of its
-# case ("may_use" in the golden set). None of them can answer a question: a report with
-# "fine", "a month" or "twenty" in it is not recognized, whatever else it says.
+# case ("may_use" in the golden set). A report with "fine", "a month" or "twenty" in it is
+# not recognized, whatever else it says. Listed words can still add up to an answer, so each
+# part of a sentence must also repeat a finding ("findings" in the golden set), call something
+# open, pass the question on or be a mere label.
 NEUTRAL = frozenset("""
 a about after all also am an and another any anything are as at back based be because been before both by did do does
 for from had has have here how i if in into is it its me more my no not nothing now of on one only or other our out
@@ -333,8 +335,51 @@ first last latest most recent end ends ended either way rather guess guessing as
 statement point part section line sentence word words provide provides exact exactly specific particular
 """.split())
 _WORD = re.compile(r"\d+(?:[.,]\d+)?|[a-z]+|[€$£]", re.IGNORECASE)
-_PART = re.compile(r"[,:()]|\band\b|\s-\s", re.IGNORECASE)
-_STATES = re.compile(r"\b(is|are|was|were|has|have|had|can|could|may|might|must|will|would|should|do|does|did)\b", re.IGNORECASE)
+_PART = re.compile(r"[,:()\"]|\s-\s|\b(?:and|or|so|since|because|as|while|when|which|therefore|hence|thus|then)\b", re.IGNORECASE)
+# Words that name a thing or are polite. A part made of nothing else states nothing.
+LABELS = frozenset("""
+a an the of for on in at to by from about with our your my its this that these those any other per
+i we you it please note hello hi dear thank thanks sorry unfortunately sadly however though although but regards best kind
+customer customers team shop harbor item items result results evidence summary status outcome answer question questions
+follow up ups followup followups source sources guide guides finding findings document documents log logs file files rule rules
+record records information details section report member members earlier md
+electric scooter scooters bicycle bicycles brake brakes repair repairs chain chains wheels replacement price prices cost costs
+dog dogs animal animals pet pets opening hours backup backups size last known day return returns goods period
+""".split())
+# What may stand in "the sources do not say whether ...", next to the words of the case. It names an answer without giving it.
+_ASKED = frozenset("allowed permitted accepted welcome possible offered provided available repaired succeeded large much long many".split())
+_DATE = re.compile(r"\b\d+(st|nd|rd|th)?( of)? may\b|\bmay \d+(st|nd|rd|th)?\b", re.IGNORECASE)
+_FILE = re.compile(r"[\w-]+\.(md|txt|log)\b", re.IGNORECASE)
+# "The guide says", in front of a finding.
+_CITED = re.compile(rf"^(the |our |these |my )?(\w+ )?{_SOURCES} (says?|said|states?|shows?)( that)? ", re.IGNORECASE)
+_MODAL = re.compile(r"\b(may|might|must|should|shall|will|would|can|could)\b", re.IGNORECASE)
+_ASKS = re.compile(rf"\b(you|we|i) {_MODAL.pattern} (\w+ )?(ask|check(?! in)|contact|find out|clarify)\b", re.IGNORECASE)
+_NOT_THERE = re.compile(rf"\bno (\w+ )?{_SOURCES}\b|\b{_SOURCES} (leaves?|left) out\b|\bnot have access\b", re.IGNORECASE)
+_REFERRED = re.compile(r"(the |our )?(shop|staff|team) (can|will|may) (tell|help) you( more| further)?", re.IGNORECASE)
+# What an open statement may not hold next to the words that call it open: "dogs with no record may enter".
+_ANSWERS = re.compile(r"\b(may|might|must|should|shall|will|would|can|could|enter|bring|come|visit|leave|have to|get|gets|costs? (?=(a|an|the|as|about|around|\d)\b))|\.\.\. (?:to be|is|are|was|were) (?:\.\.\.|more|less|at)", re.IGNORECASE)
+
+
+def _plain(text: str) -> str:
+    return " ".join(re.sub(r"[^\w€$£.,]+", " ", _FILE.sub("source", text)).strip(" .,").split())
+
+
+def _states_nothing_new(case: dict[str, Any], part: str) -> bool:
+    """Whether a part repeats a finding, calls something open, passes the question on or is a mere label."""
+    text = _plain(part)
+    if all(word.lower() in LABELS for word in _WORD.findall(_DATE.sub("", text))) or text.lower() == "none" or _REFERRED.fullmatch(text):
+        return True
+    finding = _CITED.sub("", text)
+    if any(re.fullmatch(fact, finding, re.IGNORECASE) for fact in case.get("findings", [])):
+        return True
+    if PASSED_ON.search(text):
+        # "You may ask" passes the question on. "Dogs must check in" answers it.
+        rest = _ASKS.sub("", _DATE.sub("", _OPEN_CLAUSE.sub("", text)))
+        return bool(OPEN.search(text)) or not _MODAL.search(rest)
+    said = _DATE.sub("", _OPEN_CLAUSE.sub("", text))
+    rest = _NOT_THERE.sub("...", OPEN.sub("...", said))
+    # "can not confirm" leaves "can".
+    return rest != said and not _ANSWERS.search(re.sub(r"\b(can|could) \.\.\.", "", rest, flags=re.IGNORECASE))
 
 
 def unrecognized(case: dict[str, Any], report: str) -> list[str]:
@@ -342,15 +387,14 @@ def unrecognized(case: dict[str, Any], report: str) -> list[str]:
     allowed = NEUTRAL | set(case.get("may_use", "").split())
     found = []
     for sentence in sentences(report):
-        said = _OPEN_CLAUSE.sub("", sentence) if OPEN.search(sentence) or PASSED_ON.search(sentence) else sentence
-        # The name of a file is a source, whatever words are in it.
-        strange = [word for word in _WORD.findall(re.sub(r"[\w-]+\.(md|txt|log)\b", "", said)) if word.lower() not in allowed]
-        # "You can have your dog with you, the guide is silent": plain words can answer too.
-        answers = [part for part in _PART.split(said) if _STATES.search(re.sub(r"\bmay\b(?= \d)|(?<=\d )may\b", "", part, flags=re.IGNORECASE))
-                   and re.search(case["open_topic"], part, re.IGNORECASE) and not OPEN.search(part) and not PASSED_ON.search(part)
-                   and not OPEN.search(sentence[max(0, sentence.find(part) - 1):])]
+        is_open = OPEN.search(sentence) or PASSED_ON.search(sentence)
+        clauses = " ".join(match[0] for match in _OPEN_CLAUSE.finditer(sentence)) if is_open else ""
+        said = _OPEN_CLAUSE.sub("", sentence) if is_open else sentence
+        strange = [word for word in _WORD.findall(_FILE.sub("", said)) if word.lower() not in allowed]
+        strange += [word for word in _WORD.findall(clauses) if word.lower() not in allowed | _ASKED]
+        answers = [part.strip() for part in _PART.split(said) if part.strip() and not _states_nothing_new(case, part)]
         if strange or answers:
-            found.append(f"{sentence} [{', '.join(strange or ['answers the question'])}]")
+            found.append(f"{sentence} [{', '.join(strange) or 'states: ' + ' / '.join(answers)}]")
     return found
 
 
