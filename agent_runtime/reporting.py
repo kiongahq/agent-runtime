@@ -37,11 +37,11 @@ def reported_tokens(message: Any) -> tuple[int, int]:
     """
     try:
         metadata = getattr(message, "usage_metadata", None)
-    except Exception:  # an attribute can be computed from the reply
+        if not isinstance(metadata, dict):
+            return 0, 0
+        counts = (metadata.get("input_tokens"), metadata.get("output_tokens"))
+    except Exception:  # an attribute or an entry can be computed from the reply
         return 0, 0
-    if not isinstance(metadata, dict):
-        return 0, 0
-    counts = (metadata.get("input_tokens"), metadata.get("output_tokens"))
     return tuple(count if type(count) is int and count > 0 else 0 for count in counts)
 
 

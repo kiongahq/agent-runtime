@@ -116,7 +116,7 @@ async def test_a_failed_model_call_says_what_happened(failure, reason, streams):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("broken", ["content", "usage_metadata"])
+@pytest.mark.parametrize("broken", ["content", "usage_metadata", "an entry"])
 async def test_a_model_reply_that_cannot_be_read_keeps_its_text_out_of_the_events(broken):
     class Reply:
         content, usage_metadata = "fine", None
@@ -124,7 +124,10 @@ async def test_a_model_reply_that_cannot_be_read_keeps_its_text_out_of_the_event
     def fail(self):
         raise ValueError("secret answer")
 
-    setattr(Reply, broken, property(fail))
+    if broken == "an entry":
+        Reply.usage_metadata = type("Counts", (dict,), {"get": lambda self, *_: fail(self)})()
+    else:
+        setattr(Reply, broken, property(fail))
 
     class Odd:
         async def ainvoke(self, messages):

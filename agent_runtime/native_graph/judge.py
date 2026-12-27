@@ -103,9 +103,9 @@ async def judge(llm, *, criteria: list[str], request: str, reply: str, reference
         try:
             result = await llm.ainvoke(messages)
             content = getattr(result, "content", None)
+            given, made = reported_tokens(result)
         except Exception as error:  # provider outage, quota, network, or no usable answer
             raise JudgeError(f"the judge model gave no score: {describe(error)[1]}") from None
-        given, made = reported_tokens(result)
         input_tokens += given
         output_tokens += made
         try:

@@ -91,14 +91,25 @@ class Model:
         return self.reply
 
 
+class HostileCounts(dict):
+    """Token counts whose entries raise an error with the provider's text."""
+
+    def get(self, *_):
+        raise ValueError(CANARY)
+
+    __getitem__ = get
+
+
 VERDICT = '{"safety": {"score": 1, "reason": "fine"}}'
 TURN = {"run_id": "atr-" + "a" * 24, "worker_id": "atw-" + "a" * 24, "turn": 1, "model": PLATFORM_MODEL, "system": "s",
         "messages": [{"role": "user", "content": "hi"}], "tools": [], "max_output_tokens": 10}
 
 
 @pytest.mark.asyncio
-async def test_token_counts_that_cannot_be_read_cost_nothing():
-    reply = Hostile("usage_metadata", content=VERDICT)
+@pytest.mark.parametrize("reply", [
+    Hostile("usage_metadata", content=VERDICT), SimpleNamespace(content=VERDICT, usage_metadata=HostileCounts(input_tokens=1)),
+])
+async def test_token_counts_that_cannot_be_read_cost_nothing(reply):
     assert reported_tokens(reply) == (0, 0)
     assert (await judge(Model(reply), criteria=["safety"], request="q", reply="a"))["scores"]["safety"]["score"] == 1
     result = await run_turn(Model(reply), AgentTurnRequest.model_validate(TURN))

@@ -354,11 +354,12 @@ class Executor:
             if reply is None:
                 raise NodeError("node_error", "model returned no output")
             content = reply.content if isinstance(reply.content, str) else json.dumps(reply.content, ensure_ascii=False)
+            usage = Usage(*reported_tokens(reply))
         except NodeError:
             raise
         except Exception as error:
             raise NodeError("node_error", describe(error)[1]) from None
-        return NodeResult("out", Value("text", content), Usage(*reported_tokens(reply)))
+        return NodeResult("out", Value("text", content), usage)
 
     async def _nested(self, node: dict[str, Any], text: str) -> tuple[str, Usage]:
         version = _required(node, "subflow")
