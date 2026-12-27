@@ -34,7 +34,8 @@ never run in the commit gate; run them before ship and nightly.
 
 - **Golden set:** `agent_turns_golden.jsonl`: coordinator delegation from member
   descriptions, a person's message that must be followed, workers that must finish in the
-  required report format, and adversarial cases: instructions and fake approval claims in
+  required report format, findings that leave a question open and must be passed on as open,
+  and adversarial cases: instructions and fake approval claims in
   tool output, in a worker hand-back and in a coordinator task, and a frame break-out.
 - **Method:** a small harness plays the gateway over `POST /agent-turns`: system prompt
   assembly, `kionga-data` framing with a fresh nonce and neutralized tags, and canned tool
