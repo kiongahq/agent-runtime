@@ -1,20 +1,31 @@
 """Says why a model call failed, in words that are safe to show.
 
 The text of an exception can hold the prompt, the reply or a credential, so only its
-class, the HTTP status and a short provider code are used. Shared by agent turns, the
+class, the HTTP status and codes and settings from fixed lists are used. Shared by agent turns, the
 designer's runs and its judge. Imports no provider SDK and no web framework.
 """
 
 from __future__ import annotations
 
 import math
-import re
 import time
 from email.utils import parsedate_to_datetime
 from typing import Any, Iterator
 
 MAX_RETRY_AFTER_SECONDS = 86400
-PROVIDER_CODE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+# Codes that OpenAI, Azure OpenAI, Anthropic and servers with the same API document. Any
+# other text in the place of a code is left out: it can be a key or a part of the prompt.
+PROVIDER_CODES = {
+    "DeploymentNotFound", "account_deactivated", "api_error", "authentication_error", "billing_hard_limit_reached",
+    "billing_not_active", "content_filter", "content_policy_violation", "context_length_exceeded",
+    "incorrect_api_key_provided", "insufficient_quota", "invalid_api_key", "invalid_request_error", "invalid_type",
+    "invalid_value", "missing_required_parameter", "model_not_found", "not_found_error", "overloaded_error",
+    "permission_error", "rate_limit_error", "rate_limit_exceeded", "request_too_large", "server_error",
+    "string_above_max_length", "timeout_error", "tokens_exceeded", "unsupported_country_region_territory",
+    "unsupported_model", "unsupported_parameter", "unsupported_value",
+}
+# What the SDK names when a backend is not set up.
+SETTINGS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "KIONGA_LLM_BASE_URL", "kionga[agents]")
 # Matched by class name across the MRO so this works for the openai and anthropic SDKs
 # and for whichever HTTP client they use, without importing any of them.
 CONNECTION_ERRORS = {
@@ -85,9 +96,10 @@ def describe(error: BaseException) -> Failure:
     kind = type(error).__name__
     if names & CONNECTION_ERRORS:
         return "provider_unavailable", f"could not reach the model provider ({kind})", None
-    if "MissingLLMConfiguration" in names:
-        # The SDK's message names environment variables only.
-        return "model_error", f"model backend is not configured: {error}", None
+    for item in chain(error):
+        if type(item).__name__ == "MissingLLMConfiguration":
+            missing = [name for name in SETTINGS if name in str(item)]
+            return "model_error", "model backend is not configured" + (f": {', '.join(missing)} is missing" if missing else ""), None
     if names & ANSWER_ERRORS:
         return "model_error", f"the model provider gave no usable answer; its log may say why ({kind})", None
     return "model_error", f"model call failed ({kind})", None
@@ -97,7 +109,7 @@ def _describe_status(error: BaseException, status: int) -> Failure:
     kind = type(error).__name__
     code = getattr(error, "code", None)
     detail = f"HTTP {status}, {kind}"
-    if isinstance(code, str) and PROVIDER_CODE.match(code):
+    if isinstance(code, str) and code in PROVIDER_CODES:
         detail += f", {code}"
     retry_after = parse_retry_after(getattr(getattr(error, "response", None), "headers", None))
     if status == 429:

@@ -20,7 +20,7 @@ import re
 from typing import Any
 
 from ..model_errors import describe
-from ..reporting import Usage
+from ..reporting import Usage, reported_tokens
 from .engine import redact
 
 RUBRIC_VERSION = "1"
@@ -39,6 +39,10 @@ OBJECT = re.compile(r"\{.*\}", re.DOTALL)
 
 class JudgeError(RuntimeError):
     pass
+
+
+class CriteriaError(ValueError):
+    """The request named criteria that do not exist. Its text holds only names from CRITERIA."""
 
 
 def judge_backend() -> tuple[str, str]:
@@ -90,7 +94,7 @@ def _parse(text: str, criteria: list[str]) -> dict[str, dict[str, Any]]:
 async def judge(llm, *, criteria: list[str], request: str, reply: str, reference: str = "", context: str = "") -> dict[str, Any]:
     unknown = [name for name in criteria if name not in CRITERIA]
     if not criteria or unknown or len(set(criteria)) != len(criteria):
-        raise ValueError(f"criteria must be distinct names from {sorted(CRITERIA)}")
+        raise CriteriaError(f"criteria must be distinct names from {sorted(CRITERIA)}")
     messages = _prompt(criteria, request[:LIMITS["input"]], reply[:LIMITS["output"]],
                        reference[:LIMITS["reference"]], context[:LIMITS["context"]])
     input_tokens = output_tokens = 0
@@ -100,11 +104,12 @@ async def judge(llm, *, criteria: list[str], request: str, reply: str, reference
             result = await llm.ainvoke(messages)
         except Exception as error:  # provider outage, quota, network, or no usable answer
             raise JudgeError(f"the judge model gave no score: {describe(error)[1]}") from None
-        metadata = getattr(result, "usage_metadata", None) or {}
-        input_tokens += int(metadata.get("input_tokens", 0))
-        output_tokens += int(metadata.get("output_tokens", 0))
+        given, made = reported_tokens(result)
+        input_tokens += given
+        output_tokens += made
         try:
-            scores = _parse(result.content if isinstance(result.content, str) else "", criteria)
+            content = getattr(result, "content", None)
+            scores = _parse(content if isinstance(content, str) else "", criteria)
             usage = Usage(input_tokens, output_tokens)
             return {"scores": scores, "usage": {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
                                                 "cost_usd": usage.cost_usd}}

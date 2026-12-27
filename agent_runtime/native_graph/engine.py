@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable
 
 from ..model_errors import describe
-from ..reporting import Usage
+from ..reporting import Usage, reported_tokens
 from . import conditions, registry
 from .resources import ResourceError, Resources
 from .validate import topological_order
@@ -340,8 +340,8 @@ class Executor:
             text = to_text(value)
         messages.append(HumanMessage(content=text))
         reply = None
-        llm = self.llm()
         try:
+            llm = self.llm()
             if hasattr(llm, "astream"):
                 # Each streamed chunk becomes a node.delta; the sum is the reply.
                 async for chunk in llm.astream(messages):
@@ -357,8 +357,7 @@ class Executor:
             raise NodeError("node_error", describe(error)[1]) from None
         if reply is None:
             raise NodeError("node_error", "model returned no output")
-        metadata = getattr(reply, "usage_metadata", None) or {}
-        usage = Usage(int(metadata.get("input_tokens", 0)), int(metadata.get("output_tokens", 0)))
+        usage = Usage(*reported_tokens(reply))
         content = reply.content if isinstance(reply.content, str) else json.dumps(reply.content, ensure_ascii=False)
         return NodeResult("out", Value("text", content), usage)
 

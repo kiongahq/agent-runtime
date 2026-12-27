@@ -30,14 +30,25 @@ class Usage:
         )
 
 
+def reported_tokens(message: Any) -> tuple[int, int]:
+    """Input and output tokens as the provider counted them, 0 for anything that is no count.
+
+    Never raises, because the error would quote what the provider sent.
+    """
+    metadata = getattr(message, "usage_metadata", None)
+    if not isinstance(metadata, dict):
+        return 0, 0
+    counts = (metadata.get("input_tokens"), metadata.get("output_tokens"))
+    return tuple(count if type(count) is int and count > 0 else 0 for count in counts)
+
+
 def usage_from_messages(messages: list[Any]) -> Usage:
     """Sum LangChain ``usage_metadata`` across all AI messages in a run."""
     input_tokens = output_tokens = 0
     for message in messages:
-        metadata = getattr(message, "usage_metadata", None)
-        if metadata:
-            input_tokens += int(metadata.get("input_tokens", 0))
-            output_tokens += int(metadata.get("output_tokens", 0))
+        given, made = reported_tokens(message)
+        input_tokens += given
+        output_tokens += made
     return Usage(input_tokens=input_tokens, output_tokens=output_tokens)
 
 

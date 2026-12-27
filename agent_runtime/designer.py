@@ -44,7 +44,8 @@ from starlette.background import BackgroundTask
 
 from .agent_turns import MAX_EMBEDDING_BODY_BYTES, AgentTurns, EmbeddingRequest, TurnError, embed, parse_request, read_body
 from .native_graph import normalize, run_graph, validate_graph
-from .native_graph.judge import RUBRIC_VERSION, JudgeError, build_judge_model, judge, judge_backend
+from .model_errors import describe
+from .native_graph.judge import RUBRIC_VERSION, CriteriaError, JudgeError, build_judge_model, judge, judge_backend
 from .native_graph.resources import GatewayResources, Resources
 
 
@@ -148,10 +149,12 @@ def create_app(
             model = judge_factory()
         except JudgeError as error:
             raise HTTPException(status_code=503, detail={"error": "judge_unavailable", "message": str(error)}) from None
+        except Exception as error:  # the backend is not set up; the text of the error stays here
+            raise HTTPException(status_code=503, detail={"error": "judge_unavailable", "message": describe(error)[1]}) from None
         try:
             result = await judge(model, criteria=payload.criteria, request=payload.input, reply=payload.output,
                                  reference=payload.reference, context=payload.context)
-        except ValueError as error:
+        except CriteriaError as error:
             raise HTTPException(status_code=422, detail={"error": "invalid_criteria", "message": str(error)}) from None
         except JudgeError as error:
             raise HTTPException(status_code=502, detail={"error": "judge_failed", "message": str(error)}) from None

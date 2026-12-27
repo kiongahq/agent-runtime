@@ -40,6 +40,7 @@ from fastapi import Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .model_errors import chain, describe
+from .reporting import reported_tokens
 from .native_graph.engine import redact
 
 logger = logging.getLogger("kionga.agent_turns")
@@ -268,12 +269,13 @@ async def run_turn(llm: Any, payload: AgentTurnRequest, timeout: float | None = 
         reply = await asyncio.wait_for(bound.ainvoke(to_langchain_messages(payload.system, payload.messages)), timeout)
     except Exception as error:  # every provider failure becomes a contract error
         raise classify(error) from None
-    metadata = getattr(reply, "usage_metadata", None) or {}
+    if not hasattr(reply, "content"):
+        raise TurnError("model_error", "the model provider gave no usable answer")
+    input_tokens, output_tokens = reported_tokens(reply)
     return {
         "content": _text(reply.content),
         "tool_calls": _tool_calls(reply, payload.turn),
-        "usage": {"input_tokens": int(metadata.get("input_tokens", 0)),
-                  "output_tokens": int(metadata.get("output_tokens", 0))},
+        "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
         "model": _model_name(reply, llm),
     }
 

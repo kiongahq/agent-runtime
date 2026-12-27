@@ -315,6 +315,40 @@ def test_a_judge_that_fails_is_not_blamed_on_the_criteria(failure, reason):
     assert response.json()["detail"] == {"error": "judge_failed", "message": f"the judge model gave no score: {reason}"}
 
 
+class Reply:
+    def __init__(self, content, usage=None):
+        self.content, self.usage_metadata = content, usage
+
+
+@pytest.mark.parametrize("reply", [
+    None, "secret text", Reply(None), Reply(["secret"]), Reply("secret, not JSON", {"input_tokens": "secret"}),
+])
+def test_a_judge_answer_that_cannot_be_read_is_a_judge_failure_without_its_text(reply):
+    class Odd:
+        async def ainvoke(self, messages):
+            return reply
+    response = client(judge_factory=Odd).post("/judge", headers=AUTH, json={"criteria": ["safety"], "input": "q", "output": "a"})
+    assert response.status_code == 502 and response.json()["detail"] == {
+        "error": "judge_failed", "message": "the judge did not return JSON"}
+
+
+def test_a_judge_score_counts_even_when_its_token_counts_are_no_numbers():
+    class Odd:
+        async def ainvoke(self, messages):
+            return Reply('{"safety": {"score": 1, "reason": "fine"}}', {"input_tokens": "secret", "output_tokens": 3})
+    response = client(judge_factory=Odd).post("/judge", headers=AUTH, json={"criteria": ["safety"], "input": "q", "output": "a"})
+    assert response.status_code == 200 and response.json()["usage"]["input_tokens"] == 0 and response.json()["usage"]["output_tokens"] == 3
+
+
+def test_a_judge_backend_that_is_not_set_up_is_unavailable(monkeypatch):
+    monkeypatch.setenv("KIONGA_LLM_BACKEND", "openai")
+    monkeypatch.delenv("KIONGA_JUDGE_BACKEND", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    response = client().post("/judge", headers=AUTH, json={"criteria": ["safety"], "input": "q", "output": "a"})
+    assert response.status_code == 503 and response.json()["detail"] == {
+        "error": "judge_unavailable", "message": "model backend is not configured: OPENAI_API_KEY is missing"}
+
+
 def test_judge_refuses_mock_invalid_scores_and_unknown_criteria(monkeypatch):
     monkeypatch.setenv("KIONGA_LLM_BACKEND", "mock")
     monkeypatch.delenv("KIONGA_JUDGE_BACKEND", raising=False)
