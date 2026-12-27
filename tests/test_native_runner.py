@@ -118,6 +118,84 @@ def test_gateway_resources_send_run_headers_and_quote_paths(monkeypatch):
     assert captured[1].url.raw_path == b"/api/v1/functions/..%2Fadmin/invoke"
 
 
+KB_LOCAL = "kb-" + "a" * 64
+
+
+@pytest.mark.parametrize("listed,searched", [
+    ({"id": KB_LOCAL, "backend": "local", "dimensions": 0}, {"query": "Orders?", "limit": 3}),
+    ({"id": KB_LOCAL, "backend": "qdrant", "dimensions": 4}, "vector"),
+    ({"id": KB_LOCAL, "dimensions": 4}, "vector"),  # a gateway that reports no backend
+])
+def test_gateway_resources_send_text_only_to_local_bases(monkeypatch, listed, searched):
+    import asyncio
+
+    import httpx
+
+    from agent_runtime.native_graph import run_graph
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.method == "GET":
+            return httpx.Response(200, json={"items": [{"id": "kb-other", "dimensions": 9}, listed]})
+        return httpx.Response(200, json={"items": [{"id": "s:1", "text": "Orders arrive Monday.", "score": 0.7,
+                                                    "metadata": {"source": "Orders"}}]})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(transport=httpx.MockTransport(handler), **kwargs))
+    document = normalize({"name": "t", "nodes": [
+        {"id": "input", "kind": "input", "name": "input"},
+        {"id": "kb", "kind": "knowledge", "name": "kb", "config": {"knowledge_base": KB_LOCAL, "limit": "3"}},
+        {"id": "output", "kind": "output", "name": "output"},
+    ], "edges": [{"from": "input", "to": "kb"}, {"from": "kb", "to": "output"}]})
+
+    async def run():
+        return [event async for event in run_graph(document, input_text="Orders?", run_id="agr-" + "a" * 24,
+                                                   resources=GatewayResources("http://gw/api/v1"))]
+
+    assert asyncio.run(run())[-1]["output"] == "Orders arrive Monday."
+    listing, search = requests
+    assert str(listing.url) == "http://gw/api/v1/knowledge-bases?for=agents"
+    assert search.url.path == f"/api/v1/knowledge-bases/{KB_LOCAL}/search"
+    sent = json.loads(search.content)
+    if searched == "vector":
+        assert set(sent) == {"vector", "limit"} and len(sent["vector"]) == 4 and sent["limit"] == 3
+    else:
+        assert sent == searched
+
+
+def test_a_base_the_gateway_does_not_list_is_still_not_found(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    from agent_runtime.native_graph.resources import ResourceError
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(
+        transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"items": []})), **kwargs))
+    with pytest.raises(ResourceError) as missing:
+        asyncio.run(GatewayResources("http://gw/api/v1").knowledge_dimensions(KB_LOCAL))
+    assert missing.value.status == 404
+
+
+@pytest.mark.parametrize("status,message", [(422, "1 to 4000 characters"), (403, "rejected this resource request (403)")])
+def test_a_refused_text_search_says_why(monkeypatch, status, message):
+    import asyncio
+
+    import httpx
+
+    from agent_runtime.native_graph.resources import ResourceError
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original(
+        transport=httpx.MockTransport(lambda request: httpx.Response(status, json={})), **kwargs))
+    with pytest.raises(ResourceError) as refused:
+        asyncio.run(GatewayResources("http://gw/api/v1").search_knowledge_text(KB_LOCAL, "x", 3))
+    assert refused.value.status == status and message in str(refused.value)
+
+
 def test_gateway_resources_map_status_and_reject_oversized_responses(monkeypatch):
     import asyncio
 

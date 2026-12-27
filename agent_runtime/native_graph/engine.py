@@ -298,6 +298,9 @@ class Executor:
             limit = _integer(node, "limit")
             query = render(_config(node, "query") or "{input}", state, context)
             dimensions = await _call(self.resources.knowledge_dimensions(base))
+            if dimensions is None:
+                documents = await _call(self.resources.search_knowledge_text(base, query, limit))
+                return NodeResult("out", Value("documents", documents))
             vector = HashingEmbedder(dimensions).embed(query)
             documents = await _call(self.resources.search_knowledge(base, vector, limit))
             return NodeResult("out", Value("documents", documents))

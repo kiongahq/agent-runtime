@@ -81,6 +81,10 @@ port sends its redacted failure message down that branch and the run continues;
 Every resource call (models, tools, API connections, knowledge bases, datasets)
 goes through the Kionga gateway, which checks project access on each call and
 adds credentials server-side; no secret ever enters a graph or this process.
+A knowledge node embeds its query with the SDK hashing embedder and sends the
+vector. When the gateway lists the base with backend `local`, the node sends the
+query text instead (1 to 4000 characters) and nothing is embedded. A gateway that
+lists no local bases sees no change in search requests.
 
 **Playground runner.** The gateway runs drafts on a separate service:
 
