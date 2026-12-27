@@ -267,17 +267,15 @@ async def run_turn(llm: Any, payload: AgentTurnRequest, timeout: float | None = 
         bound = llm.bind(max_tokens=payload.max_output_tokens) if not payload.tools else llm.bind_tools(
             to_bound_tools(payload.tools), max_tokens=payload.max_output_tokens)
         reply = await asyncio.wait_for(bound.ainvoke(to_langchain_messages(payload.system, payload.messages)), timeout)
-    except Exception as error:  # every provider failure becomes a contract error
+        input_tokens, output_tokens = reported_tokens(reply)
+        return {
+            "content": _text(reply.content),
+            "tool_calls": _tool_calls(reply, payload.turn),
+            "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
+            "model": _model_name(reply, llm),
+        }
+    except Exception as error:  # every provider failure, and a reply nobody can read, becomes a contract error
         raise classify(error) from None
-    if not hasattr(reply, "content"):
-        raise TurnError("model_error", "the model provider gave no usable answer")
-    input_tokens, output_tokens = reported_tokens(reply)
-    return {
-        "content": _text(reply.content),
-        "tool_calls": _tool_calls(reply, payload.turn),
-        "usage": {"input_tokens": input_tokens, "output_tokens": output_tokens},
-        "model": _model_name(reply, llm),
-    }
 
 
 class EmbeddingRequest(_Closed):

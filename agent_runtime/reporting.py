@@ -35,7 +35,10 @@ def reported_tokens(message: Any) -> tuple[int, int]:
 
     Never raises, because the error would quote what the provider sent.
     """
-    metadata = getattr(message, "usage_metadata", None)
+    try:
+        metadata = getattr(message, "usage_metadata", None)
+    except Exception:  # an attribute can be computed from the reply
+        return 0, 0
     if not isinstance(metadata, dict):
         return 0, 0
     counts = (metadata.get("input_tokens"), metadata.get("output_tokens"))

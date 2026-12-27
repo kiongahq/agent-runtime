@@ -351,15 +351,14 @@ class Executor:
                         emit("node.delta", delta=redact(delta))
             else:
                 reply = await llm.ainvoke(messages)
+            if reply is None:
+                raise NodeError("node_error", "model returned no output")
+            content = reply.content if isinstance(reply.content, str) else json.dumps(reply.content, ensure_ascii=False)
         except NodeError:
             raise
         except Exception as error:
             raise NodeError("node_error", describe(error)[1]) from None
-        if reply is None:
-            raise NodeError("node_error", "model returned no output")
-        usage = Usage(*reported_tokens(reply))
-        content = reply.content if isinstance(reply.content, str) else json.dumps(reply.content, ensure_ascii=False)
-        return NodeResult("out", Value("text", content), usage)
+        return NodeResult("out", Value("text", content), Usage(*reported_tokens(reply)))
 
     async def _nested(self, node: dict[str, Any], text: str) -> tuple[str, Usage]:
         version = _required(node, "subflow")

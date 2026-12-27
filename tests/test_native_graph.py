@@ -115,6 +115,26 @@ async def test_a_failed_model_call_says_what_happened(failure, reason, streams):
     assert final(events)["error"]["message"].endswith(reason) and "secret" not in json.dumps(events)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", ["content", "usage_metadata"])
+async def test_a_model_reply_that_cannot_be_read_keeps_its_text_out_of_the_events(broken):
+    class Reply:
+        content, usage_metadata = "fine", None
+
+    def fail(self):
+        raise ValueError("secret answer")
+
+    setattr(Reply, broken, property(fail))
+
+    class Odd:
+        async def ainvoke(self, messages):
+            return Reply()
+
+    events = await collect(graph(LINEAR, LINEAR_EDGES), llm_factory=Odd)
+    assert "secret" not in json.dumps(events)
+    assert (final(events)["type"] == "run.failed") == (broken == "content")
+
+
 # Contract copies --------------------------------------------------------------
 
 @pytest.mark.skipif(not CONTRACTS.is_dir(), reason="sibling contracts checkout not present")

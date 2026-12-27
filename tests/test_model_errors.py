@@ -6,7 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from agent_runtime.agent_turns import PLATFORM_MODEL, AgentTurnRequest, TurnError, run_turn
 from agent_runtime.model_errors import describe
+from agent_runtime.native_graph.judge import JudgeError, judge
 from agent_runtime.reporting import Usage, reported_tokens, usage_from_messages
 
 CANARY = "sk-credential-canary"
@@ -60,3 +62,64 @@ def test_token_counts_are_numbers_or_zero(metadata, tokens):
     assert reported_tokens(message) == tokens
     assert usage_from_messages([message, message]) == Usage(2 * tokens[0], 2 * tokens[1])
     assert reported_tokens(None) == (0, 0)
+
+
+class Hostile:
+    """A reply whose attributes raise an error with the provider's text."""
+
+    def __init__(self, broken, **fine):
+        self.broken, self.fine = broken, fine
+
+    def __getattr__(self, name):
+        if name in ("broken", "fine"):
+            raise AttributeError(name)
+        if name == self.broken:
+            raise ValueError(CANARY)
+        if name in self.fine:
+            return self.fine[name]
+        raise AttributeError(name)
+
+
+class Model:
+    def __init__(self, reply):
+        self.reply = reply
+
+    def bind(self, **_):
+        return self
+
+    async def ainvoke(self, _):
+        return self.reply
+
+
+VERDICT = '{"safety": {"score": 1, "reason": "fine"}}'
+TURN = {"run_id": "atr-" + "a" * 24, "worker_id": "atw-" + "a" * 24, "turn": 1, "model": PLATFORM_MODEL, "system": "s",
+        "messages": [{"role": "user", "content": "hi"}], "tools": [], "max_output_tokens": 10}
+
+
+@pytest.mark.asyncio
+async def test_token_counts_that_cannot_be_read_cost_nothing():
+    reply = Hostile("usage_metadata", content=VERDICT)
+    assert reported_tokens(reply) == (0, 0)
+    assert (await judge(Model(reply), criteria=["safety"], request="q", reply="a"))["scores"]["safety"]["score"] == 1
+    result = await run_turn(Model(reply), AgentTurnRequest.model_validate(TURN))
+    assert result["usage"] == {"input_tokens": 0, "output_tokens": 0} and result["content"] == VERDICT
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [Hostile("content"), Hostile("tool_calls", content="x"), Hostile("response_metadata", content="x"), None])
+async def test_a_turn_whose_reply_cannot_be_read_is_a_model_error_without_its_text(reply):
+    with pytest.raises(TurnError) as failure:
+        await run_turn(Model(reply), AgentTurnRequest.model_validate(TURN))
+    assert failure.value.code == "model_error" and CANARY not in failure.value.message
+    assert failure.value.__cause__ is None and failure.value.__suppress_context__
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [
+    Hostile("content"), SimpleNamespace(content='{"safety": ' + "[" * 100000 + "]" * 100000 + "}"),
+    SimpleNamespace(content='{"safety": {"score": ' + "1" * 5000 + "}}"),
+])
+async def test_a_verdict_that_cannot_be_read_is_a_judge_error_without_its_text(reply):
+    with pytest.raises(JudgeError) as failure:
+        await judge(Model(reply), criteria=["safety"], request="q", reply="a")
+    assert CANARY not in str(failure.value) and failure.value.__suppress_context__

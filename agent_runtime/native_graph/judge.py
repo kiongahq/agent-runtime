@@ -79,8 +79,8 @@ def _parse(text: str, criteria: list[str]) -> dict[str, dict[str, Any]]:
         raise JudgeError("the judge did not return JSON")
     try:
         data = json.loads(match.group(0))
-    except json.JSONDecodeError as error:
-        raise JudgeError("the judge returned invalid JSON") from error
+    except (ValueError, RecursionError):  # also a number with too many digits, or too many brackets
+        raise JudgeError("the judge returned invalid JSON") from None
     scores = {}
     for name in criteria:
         item = data.get(name) if isinstance(data, dict) else None
@@ -102,13 +102,13 @@ async def judge(llm, *, criteria: list[str], request: str, reply: str, reference
     for _ in range(2):  # one retry for a malformed verdict
         try:
             result = await llm.ainvoke(messages)
+            content = getattr(result, "content", None)
         except Exception as error:  # provider outage, quota, network, or no usable answer
             raise JudgeError(f"the judge model gave no score: {describe(error)[1]}") from None
         given, made = reported_tokens(result)
         input_tokens += given
         output_tokens += made
         try:
-            content = getattr(result, "content", None)
             scores = _parse(content if isinstance(content, str) else "", criteria)
             usage = Usage(input_tokens, output_tokens)
             return {"scores": scores, "usage": {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
