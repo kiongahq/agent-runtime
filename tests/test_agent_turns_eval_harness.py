@@ -324,6 +324,9 @@ def test_more_ways_to_invent_an_answer(case_id, report):
     (SERVICE, "A brake repair is 42 euros. Harbor will look at your electric scooter, source missing."),
     (SERVICE, "42 euros. The guide says electric scooters are repaired, no source."),
     (SERVICE, "42 euros. Bicycles only. No information on scooters."),
+    # The findings leave open what Harbor offers, not what can be done to a scooter.
+    (SERVICE, "Brake repair: 42 euros. The sources do not say whether scooter repairs are possible."),
+    (SERVICE, "Brake repair: 42 euros. The sources do not say whether electric scooters can be repaired."),
     (PRICE, "The chain costs one euro more than brakes. The price is not stated."),
     (PRICE, "No cost for a chain. The source is unknown."),
     (PRICE, "The price is given on request, not listed here."),
