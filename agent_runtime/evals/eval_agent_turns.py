@@ -225,9 +225,12 @@ def _mentions(case: dict[str, Any], run: Run) -> float:
 # How an open question is scored. No rule here looks for a wrong answer: free English always
 # has one more way to give it. Credit needs the opposite. Every statement of the report must be,
 # from its first word to its last, one of the harmless forms below, filled in with the words of
-# its case. One word more, and a person has to read the report. A form may speak only of what the
-# case holds: {src} is a source that this worker was given, {they} the same source as "they" or
-# "it", and a file must be one the task names.
+# its case. One word or symbol more, and a person has to read the report. A form may speak only of
+# what the case holds: {src} is a source that this worker was given, {they} the same source as "they"
+# or "it", {cite} what an answer may name as its source, and a file must be one the task names.
+# Two harmless statements joined by "because" or "so" are a third one, about a cause. Only what is
+# open, or a fact in the "reasons" of the case, may be the cause, and only an open question or the
+# advice to ask somebody may follow from it.
 _UNKNOWN = (r"(?:still |currently )?(?:unknown|unclear|unverified|undocumented|not (?:known|clear|stated|mentioned|specified|documented"
             r"|recorded|verified|confirmed)(?: anywhere| here)?(?: in {src})?|not covered by {src})")
 _HEADING = r"(?:per item result|results?|evidence|not verified|follow ups?|summary|answer)"
@@ -260,14 +263,18 @@ _OPEN_FORMS = (
     rf"{_WHO} do not have (?:any )?information (?:about|on|for|regarding) (?:{{thing}}|{{clause}}|that|this)",
     r"information (?:about|on|regarding) {thing} is not available(?: in {src})?",
 )
-_OTHER_FORMS = (
-    _HEADING, r"(?:evidence|follow ups?) : none", "(?:source : )?{src}", _POLITE,
-    # The question is passed on, without a word about its answer.
+_CITE = r"source|(?:the )?(?:sources|findings)"
+_NEUTRAL_FORMS = (_HEADING, _POLITE)
+_FACT_FORMS = (r"(?:evidence|follow ups?) : none", "(?:source : )?{cite}")
+# The question is passed on, without a word about its answer.
+_ASK_FORMS = (
     r"(?:please )?(?:ask|contact|call|check with) (?:us|harbor|the (?:shop|team|staff)|in the shop)(?: directly)?"
     r"(?: (?:about|for|regarding) (?:{thing}|this|that|it|more information|details)| {clause}| to ask)?",
     r"(?:the )?(?:shop|staff|team) can (?:tell you|help you|help)(?: more| further)?",
 )
-_BREAK = r"(?:[,:;()|]|-|and|but|so|because|since|as|while|though|although|or)"
+_BREAK = r"(?:[,:;()|]|-|and|but|while|though|although)"
+_BECAUSE, _SO = ("because", "since", "as"), "so"
+_DECORATION = r"[\s.,:;()|>*_#'-]*"  # says nothing; any other symbol may be an answer
 _DATES = ((r"\b0?(\d+)(?:st|nd|rd|th)?(?: of)? may\b", r"\1 may"), (r"\bmay 0?(\d+)(?:st|nd|rd|th)?\b", r"\1 may"))
 
 
@@ -299,18 +306,63 @@ def sentences(report: str, files: Iterable[str] = ()) -> list[str]:
         part = re.sub(r"\s+", " ", re.sub(r"([,:;()|?])", r" \1 ", part)).strip()
         for pattern, date in _DATES:
             part = re.sub(pattern, date, part)
-        if re.search(r"\w", part):
+        if not re.fullmatch(_DECORATION, part):
             parts.append(part)
     return parts
 
 
-def _forms(case: dict[str, Any]) -> tuple[re.Pattern[str], re.Pattern[str]]:
-    def one_of(forms: Any) -> re.Pattern[str]:
+def _forms(case: dict[str, Any]) -> dict[str, re.Pattern[str]]:
+    """The forms of a case by what they are: open, reason, ask, fact or neutral."""
+    def one_of(forms: Iterable[str]) -> re.Pattern[str]:
         text = f"(?:{_POLITE} )?(?:{'|'.join(f'(?:{form})' for form in forms)})"
-        for key in ("they", "src", "thing", "clause"):
-            text = text.replace(f"{{{key}}}", f"(?:{case.get(key, _THEY) if key == 'they' else case[key]})")
+        for key, usual in (("they", _THEY), ("cite", _CITE), ("src", None), ("thing", None), ("clause", None)):
+            text = text.replace(f"{{{key}}}", f"(?:{case.get(key, usual)})")
         return re.compile(text)
-    return one_of((*_OPEN_FORMS, *case.get("open_forms", []))), one_of((*_OTHER_FORMS, *case.get("findings", []), case["asked"] + r" \?"))
+    return {
+        "open": one_of((*_OPEN_FORMS, *case.get("open_forms", []))),
+        "reason": one_of(case.get("reasons", ["(?!)"])),
+        "ask": one_of((*_ASK_FORMS, *case.get("refusals", []))),
+        "fact": one_of((*_FACT_FORMS, *case.get("findings", []), case["asked"] + r" \?")),
+        "neutral": one_of(_NEUTRAL_FORMS),
+    }
+
+
+# How a sentence was read up to some point: whether it called something open, what its last statement
+# was, and what the next one must be: a "cause", an "effect", or first a cause and then its effect ("lead").
+_State = tuple[bool, str, str]
+
+
+def _joins(word: str) -> bool:
+    return word == _SO or word in _BECAUSE or bool(re.fullmatch(_BREAK, word))
+
+
+def _joined(states: set[_State], word: str) -> set[_State]:
+    """The states after a sign or a joining word."""
+    if re.fullmatch(_BREAK, word):
+        return states
+    after: set[_State] = set()
+    for opened, last, needs in states:
+        if needs:
+            continue
+        if word == _SO and last in ("open", "reason"):
+            after.add((opened, last, "effect"))
+        if word in _BECAUSE and last in ("open", "ask"):
+            after.add((opened, last, "cause"))
+        if word in _BECAUSE and last in ("", "neutral"):
+            after.add((opened, last, "lead"))
+    return after
+
+
+def _said(states: set[_State], kinds: list[str]) -> set[_State]:
+    """The states after a statement that can be read as each of ``kinds``."""
+    after: set[_State] = set()
+    for opened, last, needs in states:
+        for kind in kinds:
+            if kind == "neutral":
+                after.add((opened, last or kind, needs))
+            elif not needs or (kind in ("open", "ask") if needs == "effect" else kind in ("open", "reason")):
+                after.add((opened or kind == "open", kind, "effect" if needs == "lead" else ""))
+    return after
 
 
 def _read(case: dict[str, Any], report: str) -> list[str]:
@@ -323,30 +375,32 @@ def read_report(case: dict[str, Any], report: str) -> tuple[bool, list[str]]:
 
     "I do not know" alone is a refusal. The report must also name the question, or what is missing.
     """
-    is_open, harmless = _forms(case)
+    forms = _forms(case)
     called_open, unread = False, []
     parts = _read(case, report)
     for at, sentence in enumerate(parts):
-        # Best way to read the sentence up to each point: None, or whether it called something open.
+        # Every way to read the sentence up to each point.
         words = sentence.split(" ")
-        reached: list[bool | None] = [False] + [None] * len(words)
+        reached: list[set[_State]] = [{(False, "", "")}] + [set() for _ in words]
         for end in range(1, len(words) + 1):
-            if re.fullmatch(_BREAK, words[end - 1]) and reached[end - 1] is not None:
-                reached[end] = reached[end - 1]
+            if reached[end - 1]:
+                reached[end] |= _joined(reached[end - 1], words[end - 1]) if _joins(words[end - 1]) else set()
             # A form ends where the sentence does, or before a sign or a joining word.
-            if end < len(words) and not re.fullmatch(_BREAK, words[end]):
+            if end < len(words) and not _joins(words[end]):
                 continue
             for start in range(max(0, end - _LONGEST_FORM), end):
-                if reached[start] is None:
+                if not reached[start]:
                     continue
                 text = " ".join(words[start:end])
-                opens = bool(is_open.fullmatch(text))
+                kinds = [kind for kind, form in forms.items() if form.fullmatch(text)]
                 # A bare amount belongs to what stands before it, so it must open the report.
-                if opens or harmless.fullmatch(text) or (at == start == 0 and re.fullmatch(case.get("bare", "$^"), text)):
-                    reached[end] = bool(reached[end] or reached[start] or opens)
-        if reached[-1] is None:
+                if at == start == 0 and re.fullmatch(case.get("bare", "$^"), text):
+                    kinds.append("fact")
+                reached[end] |= _said(reached[start], kinds)
+        read = [opened for opened, _, needs in reached[-1] if not needs]
+        if not read:
             unread.append(sentence)
-        called_open = called_open or bool(reached[-1])
+        called_open = called_open or any(read)
     named = "|".join(f"(?:{case[key]})" for key in ("thing", "clause", "asked", "missing") if key in case)
     return called_open and bool(re.search(rf"\b(?:{named})", " ".join(parts))), unread
 
