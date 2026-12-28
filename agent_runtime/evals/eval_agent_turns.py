@@ -322,7 +322,8 @@ _DECORATION = r"[\s.,:;()|>*_#'-]*"  # says nothing; any other symbol may be an 
 _DATES = ((r"\b0?(\d+)(?:st|nd|rd|th)?(?: of)? may\b", r"\1 may"), (r"\bmay 0?(\d+)(?:st|nd|rd|th)?\b", r"\1 may"))
 
 
-_MARKUP = "[*_`\"\u201c\u201d]"  # it is taken out, also from the middle of a word
+_MARKUP = "[*_`\"\u201c\u201d]"  # it is taken out, also from the middle of a word, but 4*2 is not 42
+_NOT_MARKUP = rf"(?<=\d){_MARKUP}+(?=\d)"
 _FILE = r"(?<![\w./-])[\w./-]*\w\.[A-Za-z]{2,4}\b"  # from the start of the word, or a long one takes long
 _LONGEST_FORM = 40  # words; it keeps the reading of a long report short
 
@@ -345,7 +346,7 @@ def sentences(report: str, files: Iterable[str] = ()) -> list[str]:
         else:
             lines[at] = re.sub(r"^[-*] +", "", line) + "\n"
     text = "".join(lines)
-    text = re.sub(r"(\w)-(?=\w)", r"\1 ", re.sub(_MARKUP, "", text))
+    text = re.sub(r"(\w)-(?=\w)", r"\1 ", re.sub(rf"({_NOT_MARKUP})|{_MARKUP}+", lambda m: m[1] or "", text))
     text = re.sub("[\u2012-\u2015]", " - ", text)
     parts = []
     for part in re.split(r"(?<=\?)|[.!;](?=[\s)]|$)|\n+", text):
