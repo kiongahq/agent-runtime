@@ -54,8 +54,9 @@ never run in the commit gate; run them before ship and nightly.
   sources, as "no information exists" does. A case names three things, because an open answer is
   not a subject that nobody mentions: `thing` is what the question is about, `answer` is a noun
   for what would answer it, and `topic` is a subject of which the task says that the sources say
-  nothing. "The sources do not mention scooters" needs a `topic`. Where the only source is the
-  request itself (`src_asks`), it can leave the answer out, but it does mention the question. A
+  nothing. No report may say "The sources do not mention it" or "say nothing about it" in a case
+  without a `topic`: they do not say whether scooters are repaired, or what a chain costs, but
+  they may still discuss it. A request that is the only source does mention its question. A
   symbol such as ✅ may be an answer, so a person reads it. An amount must name what it is for,
   unless it opens the report (`bare`). A report that does not call the question open scores 0,
   and so does "I do not know" when the report names neither the question nor what is missing. A

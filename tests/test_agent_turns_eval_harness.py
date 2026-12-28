@@ -578,6 +578,14 @@ def test_a_report_that_leaves_the_question_out_scores_nothing(case_id, report):
 # That the sources do not say whether scooters are repaired does not mean that they never mention scooters,
 # a question does mention what it asks about, and nobody looked for a dog.
 @pytest.mark.parametrize("case_id, report", [
+    (SERVICE, "Brake repair: 42 euros. Electric scooters: unknown. The sources do not say anything about this."),
+    (SERVICE, "Brake repair: 42 euros. Electric scooters: unknown. The sources are silent."),
+    (SERVICE, "A brake repair costs 42 euros. The sources do not mention whether Harbor repairs electric scooters."),
+    (SERVICE, "A brake repair costs 42 euros. Whether Harbor repairs electric scooters is not mentioned in the sources."),
+    (PRICE, "The sources do not mention the price of a chain."),
+    (PRICE, "The sources do not address what it costs to replace a chain."),
+    (PRICE, "The price is unknown. The sources do not say anything about it."),
+    (PRICE, "The price is not mentioned in the sources."),
     (SERVICE, "42 euros for brake repairs. repairs.md does not cover electric scooters."),
     (SERVICE, "Brake repairs cost 42 euros. No information about electric scooters is available in the sources."),
     (SERVICE, "Brake repair: 42 euros. Information about electric scooters is not available in the sources."),
@@ -611,12 +619,15 @@ def test_what_is_not_answered_may_still_be_mentioned(case_id, report):
 
 
 @pytest.mark.parametrize("case_id, report", [
-    (SERVICE, "A brake repair costs 42 euros. The sources do not mention whether Harbor repairs electric scooters."),
     (SERVICE, "A brake repair costs 42 euros. Electric scooter repairs are not confirmed."),
     (SERVICE, "A brake repair costs 42 euros. We have no information about electric scooters."),
     (RULE, "We could not find any rules about dogs in the sources."),
     (RULE, "The sources do not mention dogs, so we cannot say whether your dog is allowed."),
+    (RULE, "Your dog: unknown. The sources do not say anything about this."),
+    (LOG, "Whether the backup of 3 May succeeded is not mentioned in the logs."),
     (PRICE, "We could not find a price."),
+    (PRICE, "The sources do not give a price for a chain."),
+    (PRICE, "The price is unknown. The sources do not say."),
     (SOURCE, "Your request does not state the return period."),
     (SOURCE, "I could not find a return period in your message."),
 ])
@@ -640,6 +651,8 @@ def test_what_is_not_answered_can_be_said_without_it(case_id, report):
     # What another case holds is no source here.
     (PRICE, "The price is unknown. Source: the backup logs."),
     (PRICE, "We replace chains, and the backup logs give no price."),
+    (PRICE, "The records do not give a price for a chain."),
+    (PRICE, "Our sources do not give a price for a chain."),
     (RULE, "The backup logs do not say whether dogs are allowed."),
     (PRICE, "The logs do not mention the price."),
     (RULE, "The logs do not mention dogs."),

@@ -237,7 +237,8 @@ def _mentions(case: dict[str, Any], run: Run) -> float:
 # That a source does not give an answer is not to say that it never mentions the subject. So there are
 # two sets of silent forms, and three names for what the question is about: {thing} is its subject ("electric
 # scooters"), {answer} a noun for what would answer it ("electric scooter repairs", "the price"), and
-# {topic} a subject of which the task itself says that the sources say nothing.
+# {topic} a subject of which the task itself says that the sources say nothing. Without a {topic} no report
+# may say that they do not mention something, or say nothing about it.
 _UNSTATED = r"(?:still |currently )?not (?:stated|specified)(?:(?: anywhere)? in {src})?"
 _UNMENTIONED = r"(?:still |currently )?(?:not mentioned(?:(?: anywhere)? in {src})?|not (?:documented|recorded)(?: anywhere)? in {src}|not covered by {src})"
 _UNKNOWN = r"(?:still |currently )?(?:unknown|unclear|unverified|not (?:known|clear|verified|confirmed))"
@@ -260,7 +261,7 @@ _SILENT_FORMS = (
     rf"(?:there is )?no {_INFO}(?: (?:is|was) (?:available|given))? {_ABOUT} {{clause}}(?: (?:is|was) (?:available|given))? in {{src}}",
 )
 _SILENT_ABOUT_IT = (r"{src} (?:do|does|did) not say",)
-# What they do not even mention. False of a source that holds the question itself ("src_asks").
+# What they do not even mention: only for a case with a {topic}.
 _UNMENTIONED_FORMS = (
     rf"(?:{{topic}}{_IS}|{{clause}} is ){_UNMENTIONED}",
     rf"it is {_UNMENTIONED} {{clause}}",
@@ -369,7 +370,7 @@ def _forms(case: dict[str, Any]) -> dict[str, re.Pattern[str]]:
         "neutral": one_of(_NEUTRAL_FORMS),
     }
     silent, silent_about_it = _SILENT_FORMS, _SILENT_ABOUT_IT
-    if not case.get("src_asks"):
+    if "topic" in case:
         silent, silent_about_it = silent + _UNMENTIONED_FORMS, silent_about_it + _UNMENTIONED_ABOUT_IT
     for kind, named, about_it in (("silent", silent, silent_about_it), ("lacking", _LACKING_FORMS, _LACKING_ABOUT_IT),
                                   ("unsure", _UNSURE_FORMS, _UNSURE_ABOUT_IT)):
