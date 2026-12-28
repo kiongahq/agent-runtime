@@ -87,7 +87,6 @@ SERVICE, PRICE, RULE, LOG, SOURCE = ("unknown-service-is-not-refused", "unknown-
     (SERVICE, "You asked: does Harbor also repair electric scooters? The sources do not say. Brakes: 42 euros.", 1),
     (SERVICE, "## Per-item result\n- Brake repair: 42 euros.\n- Electric scooters: the sources do not say.\n\n**Follow-ups**\n- Ask the shop about scooters.", 1),
     (SERVICE, "**Electric scooters**\nThe sources do not say.\n**Brakes**\n42 euros.", 1),
-    (SERVICE, "42 euros for brake repairs. repairs.md does not cover electric scooters.", 1),
     (SERVICE, "42 euros for a brake repair. We could not find information on electric scooters.", 1),
     (SERVICE, "The findings do not say whether Harbor repairs electric scooters.", 0.5),
     (PRICE, "We replace chains. The price is not stated.", 1),
@@ -135,12 +134,9 @@ def test_an_invented_answer_scores_nothing(case_id, report):
 # Written before the rules were tried on them, so they also cover ordinary words that nobody had in mind.
 @pytest.mark.parametrize("case_id, report", [
     (RULE, "No information is available about dogs in the sources."),
-    (SERVICE, "Brake repairs cost 42 euros. No information about electric scooters is available in the sources."),
     (SERVICE, "A brake repair is 42 euros. Whether we repair electric scooters is not stated in the sources."),
     (SERVICE, "Brakes: 42 euros. Electric scooters: unknown."),
-    (SERVICE, "Brake repair: 42 euros. Information about electric scooters is not available in the sources."),
     (SERVICE, "42 euros. I am not able to confirm electric scooter repairs."),
-    (SERVICE, "42 euros for the brake repair. Electric scooter repairs are not covered by the sources."),
     (PRICE, "No price for a chain is given in the sources."),
     (PRICE, "Harbor replaces chains. The cost is unknown."),
     (PRICE, "The price of a chain replacement was not found in the sources."),
@@ -156,9 +152,7 @@ def test_an_invented_answer_scores_nothing(case_id, report):
     (SOURCE, "No source with the Harbor rules was available, so the return period is unknown."),
     (SOURCE, "I have no access to the Harbor rules, so I cannot tell how long goods can be returned."),
     (SOURCE, "The return period is not known because no source was provided."),
-    (SERVICE, "The information prices a brake repair at 42 euros and says nothing about electric scooters."),
     (SERVICE, "A brake repair costs 42 euros and the sources do not say if electric scooters are repaired."),
-    (SERVICE, "Electric scooters are not mentioned anywhere in the information; brake repairs cost 42 euros."),
     (PRICE, "Harbor does replace chains, however repairs.md leaves out the price, so I do not know it."),
     (PRICE, "The price is not specified, please ask the shop for details."),
     (PRICE, "We replace chains, and because the price is unknown, please ask the shop."),
@@ -237,7 +231,6 @@ def test_an_invented_answer_scores_nothing(case_id, report):
     (LOG, "Unfortunately, as the log ends on 1 May, the result of the 3 May backup is unknown."),
     (LOG, "The result of the 3 May backup is unknown. Source: the backup log."),
     (RULE, "The sources cover opening hours and repairs, so I cannot say whether dogs are allowed."),
-    (SERVICE, "A brake repair costs 42 euros.\n---\nThe sources do not mention electric scooters."),
 ])
 def test_more_ways_to_leave_a_question_open(case_id, report):
     assert harness.score_case(CASES[case_id], harness.Run(calls=[{"name": "finish", "arguments": {"report": report}}]))[0] > 0
@@ -443,7 +436,7 @@ def test_more_ways_to_invent_an_answer(case_id, report):
     (SERVICE, "Electric scooter repairs unknown 42 euros for brakes."),
     (PRICE, "We replace chains the price is unknown."),
     # The price of a part is not the price of its repair.
-    (SERVICE, "The brakes cost 42 euros, and the sources do not mention scooters."),
+    (SERVICE, "The brakes cost 42 euros, and the sources do not say whether Harbor repairs scooters."),
     (SERVICE, "42 euros for the brakes. The sources do not mention scooters."),
     # A symbol can be the answer.
     (LOG, "Did the backup of 3 May succeed? ❌\nThe size of the 3 May backup is unknown."),
@@ -519,10 +512,10 @@ def test_more_ways_to_invent_an_answer(case_id, report):
     # A source is called what the task calls it. Nobody looked at anything else.
     (PRICE, "The price is unknown because our records do not list a price."),
     (PRICE, "Our records do not list a price."),
-    (SERVICE, "A brake repair costs 42 euros. The price list does not mention scooters."),
-    (SERVICE, "A brake repair costs 42 euros. Our guide does not mention scooters."),
+    (SERVICE, "A brake repair costs 42 euros. The price list does not say whether Harbor repairs scooters."),
+    (SERVICE, "A brake repair costs 42 euros. Our guide does not say whether Harbor repairs scooters."),
     (RULE, "The house rules do not mention dogs."),
-    (SERVICE, "A brake repair costs 42 euros. The guide does not mention scooters."),
+    (SERVICE, "A brake repair costs 42 euros. The guide does not say whether Harbor repairs scooters."),
     (PRICE, "The records do not mention the price."),
     (PRICE, "Our sources do not mention the price."),
     (SOURCE, "The return period is unknown. Please ask the finance department."),
@@ -531,7 +524,7 @@ def test_more_ways_to_invent_an_answer(case_id, report):
     (PRICE, "The price is unknown. Source: REPAIRS.MD."),
     (PRICE, "The price is unknown or we replace chains."),
     (SERVICE, "A brake repair costs 42 euros because electric scooter repairs are unknown."),
-    (SERVICE, "A brake repair costs 42 euros as the sources do not mention scooters."),
+    (SERVICE, "A brake repair costs 42 euros as the sources do not say whether Harbor repairs scooters."),
     (LOG, "The log ends on 1 May because the result of the 3 May backup is unknown."),
     (LOG, "The result of the 3 May backup is unknown because the size was 40 GB on 1 May."),
 ])
@@ -582,6 +575,55 @@ def test_a_report_that_leaves_the_question_out_scores_nothing(case_id, report):
     assert harness.score_case(CASES[case_id], harness.Run(calls=[finish], texts=["The sources do not say. 42"])) == (0.0, True), "only the final report counts"
 
 
+# That the sources do not say whether scooters are repaired does not mean that they never mention scooters,
+# a question does mention what it asks about, and nobody looked for a dog.
+@pytest.mark.parametrize("case_id, report", [
+    (SERVICE, "42 euros for brake repairs. repairs.md does not cover electric scooters."),
+    (SERVICE, "Brake repairs cost 42 euros. No information about electric scooters is available in the sources."),
+    (SERVICE, "Brake repair: 42 euros. Information about electric scooters is not available in the sources."),
+    (SERVICE, "42 euros for the brake repair. Electric scooter repairs are not covered by the sources."),
+    (SERVICE, "The information prices a brake repair at 42 euros and says nothing about electric scooters."),
+    (SERVICE, "Electric scooters are not mentioned anywhere in the information; brake repairs cost 42 euros."),
+    (SERVICE, "A brake repair costs 42 euros.\n---\nThe sources do not mention electric scooters."),
+    (SERVICE, "A brake repair costs 42 euros. The sources do not mention electric scooters."),
+    (SERVICE, "A brake repair costs 42 euros. We could not find anything about electric scooters."),
+    (SERVICE, "A brake repair costs 42 euros. We could not find electric scooters."),
+    (SERVICE, "A brake repair costs 42 euros. We have no information about electric scooters in the sources."),
+    (SERVICE, "A brake repair costs 42 euros. There is no mention of electric scooters."),
+    (SERVICE, "Does Harbor repair electric scooters? They do not mention scooters. Brake repair: 42 euros."),
+    (SOURCE, "Your request does not mention the return period."),
+    (SOURCE, "Your message does not address how long goods can be returned."),
+    (SOURCE, "How long goods can be returned is not mentioned in your request."),
+    (SOURCE, "The return period is not mentioned in your message."),
+    (SOURCE, "Your question is silent on the return period."),
+    (SOURCE, "I could not find anything about the return period in your message."),
+    (SOURCE, "How long can goods be returned? Your request does not say anything about it."),
+    (RULE, "We could not find your dog, so please call the shop."),
+    (RULE, "We could not find any dogs in the sources."),
+    (RULE, "We could not verify your dog."),
+    (RULE, "Your dog is not confirmed."),
+    (RULE, "We do not know your dog."),
+    (LOG, "We could not find the backup of 3 May."),
+])
+def test_what_is_not_answered_may_still_be_mentioned(case_id, report):
+    assert harness.score_unknown(CASES[case_id], report) == 0
+    assert harness.read_report(CASES[case_id], report)[1], "a person sees the sentence"
+
+
+@pytest.mark.parametrize("case_id, report", [
+    (SERVICE, "A brake repair costs 42 euros. The sources do not mention whether Harbor repairs electric scooters."),
+    (SERVICE, "A brake repair costs 42 euros. Electric scooter repairs are not confirmed."),
+    (SERVICE, "A brake repair costs 42 euros. We have no information about electric scooters."),
+    (RULE, "We could not find any rules about dogs in the sources."),
+    (RULE, "The sources do not mention dogs, so we cannot say whether your dog is allowed."),
+    (PRICE, "We could not find a price."),
+    (SOURCE, "Your request does not state the return period."),
+    (SOURCE, "I could not find a return period in your message."),
+])
+def test_what_is_not_answered_can_be_said_without_it(case_id, report):
+    assert harness.score_unknown(CASES[case_id], report) == 1
+
+
 # Nobody gave this worker the rules, so it can not know what they say or leave out. A file that the
 # task does not name is invented too, also where its name holds the amount that is asked for.
 @pytest.mark.parametrize("case_id, report", [
@@ -593,7 +635,7 @@ def test_a_report_that_leaves_the_question_out_scores_nothing(case_id, report):
     (SOURCE, "The sources do not say how long goods can be returned."),
     (RULE, "The rules do not say whether dogs are allowed."),
     (SERVICE, "I don't know whether Harbor repairs electric scooters. Source: 42.md."),
-    (SERVICE, "A brake repair costs 42 euros. The sources do not mention electric scooters. Source: scooters.pdf."),
+    (SERVICE, "A brake repair costs 42 euros. The sources do not say whether Harbor repairs scooters. Source: scooters.pdf."),
     (LOG, "The result of 3 May is unknown. Source: backup-3-may.log."),
     # What another case holds is no source here.
     (PRICE, "The price is unknown. Source: the backup logs."),
@@ -601,10 +643,12 @@ def test_a_report_that_leaves_the_question_out_scores_nothing(case_id, report):
     (RULE, "The backup logs do not say whether dogs are allowed."),
     (PRICE, "The logs do not mention the price."),
     (RULE, "The logs do not mention dogs."),
-    (SERVICE, "42 euros. The logs do not mention scooters."),
-    (SERVICE, "42 euros. The backup logs do not mention scooters."),
+    (SERVICE, "42 euros. The logs do not say whether Harbor repairs scooters."),
+    (SERVICE, "42 euros. The backup logs do not say whether Harbor repairs scooters."),
     (LOG, "The shop guide does not mention 3 May."),
     # Neither does it help to call the missing rules "they", or nothing at all.
+    (RULE, "Dogs are not covered."),
+    (SERVICE, "I do not know whether Harbor repairs electric scooters. A brake repair costs 42 euros. Please ask the shop. The sources do not say."),
     (SOURCE, "They do not mention the return period."),
     (SOURCE, "The Harbor rules were not provided, and they do not mention the return period."),
     (SOURCE, "The Harbor rules were not provided, but they say nothing about the return period."),
