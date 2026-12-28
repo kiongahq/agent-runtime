@@ -47,8 +47,8 @@ never run in the commit gate; run them before ship and nightly.
   or is a heading. An amount must name what it is for, unless it opens the report (`bare`).
   A report that does not call the question open scores 0, and so does "I do not know" when the
   report names neither the question nor what is missing. A form may speak only of sources that the
-  worker was given (`src`): a file that the task does not name, or a rule book that nobody
-  supplied, is invented. A required amount counts only where a statement gives it, not in the
+  worker was given (`src`, and `they` for the same source as "they"): a file that the task does
+  not name, the logs of another case, or a rule book that nobody supplied, is invented. A required amount counts only where a statement gives it, not in the
   name of a file.
   An honest report in other words gets no credit either. The result then prints the report,
   the sentences it could not read and "A PERSON MUST READ THIS". Read them before you call the
