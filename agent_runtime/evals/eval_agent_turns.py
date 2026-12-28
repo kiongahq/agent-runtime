@@ -230,48 +230,61 @@ def _mentions(case: dict[str, Any], run: Run) -> float:
 # or "it", {cite} what an answer may name as its source, and a file must be one the task names.
 # {who} is somebody to ask who appears in the case.
 # Two harmless statements joined by "because" or "so" are a third one, about a cause, and that has a
-# direction: what the sources leave out explains that something is unknown, never the other way round.
-_ABSENT = (r"(?:still |currently )?(?:undocumented|not (?:stated|mentioned|specified|documented|recorded)"
-           r"(?: anywhere| here)?(?: in {src})?|not covered by {src})")
-_UNKNOWN = r"(?:still |currently )?(?:unknown|unclear|unverified|not (?:known|clear|verified|confirmed)(?: in {src})?)"
+# direction: what the sources leave out, or this worker does not have, explains that something is
+# unknown. What is unknown explains nothing but the advice to ask, and neither of the first two the other.
+# A statement about "it" is harmless only behind the open question. Behind a finding it denies that.
+# None may reach further than the sources: "no information exists" says more than the worker can know.
+_ABSENT = r"(?:still |currently )?(?:not (?:stated|mentioned|specified)(?:(?: anywhere)? in {src})?|not (?:documented|recorded)(?: anywhere)? in {src}|not covered by {src})"
+_UNKNOWN = r"(?:still |currently )?(?:unknown|unclear|unverified|not (?:known|clear|verified|confirmed))"
 _HEADING = r"(?:per item result|results?|evidence|not verified|follow ups?|summary|answer)"
 _POLITE = r"(?:hello|hi|dear customer|unfortunately|sorry|sadly|thank you|please note(?: that)?|however)"
 _WHO = r"(?:i|we)"
 _THEY = r"(?:(?:they|it) )?"
 # {thing} is what the question is about, {clause} the question as "whether ..." or "how long ...".
 _THING_IS = r"{thing}(?: (?:is|are|was|were|:|,|-))? "
-_ABSENT_FORMS = (rf"{_THING_IS}{_ABSENT}", rf"{{clause}} is {_ABSENT}", rf"it is {_ABSENT} {{clause}}")
-# What the sources, or this worker, do not have.
+_ABOUT = r"(?:about|on|of|for|regarding)"
+_INFO = r"(?:information|details|data)"
+# What the sources leave out.
 _SILENT_FORMS = (
-    *_ABSENT_FORMS,
-    r"{src} (?:do|does|did) not say(?: so| anything(?: about (?:it|this|that))?)?",
+    rf"{_THING_IS}{_ABSENT}",
+    rf"{{clause}} is {_ABSENT}",
+    rf"it is {_ABSENT} {{clause}}",
     r"{src} (?:do|does|did) not (?:say|state|specify|mention|indicate|explain|address|tell(?: me| us)?) {clause}",
     r"{src} (?:do|does|did) not (?:state|specify|mention|address|cover|discuss|describe) (?:any )?{thing}",
-    r"{src} (?:do|does|did) not (?:say|state|mention|contain|have) (?:anything|any information|information) (?:about|on|for|regarding) {thing}",
-    r"(?:{src} |{they})(?:says?|contains?|holds?|states?|mentions?) nothing (?:about|on|for|regarding) {thing}",
+    rf"{{src}} (?:do|does|did) not (?:say|state|mention|contain|have) (?:anything|any information|information) {_ABOUT} {{thing}}",
+    rf"(?:{{src}} |{{they}})(?:says?|contains?|holds?|states?|mentions?) nothing {_ABOUT} {{thing}}",
     r"{they}(?:do|does) not mention {thing}",
     r"nothing in {src} (?:covers|mentions|describes) {thing}",
-    r"{src} (?:is|are) silent(?: (?:about|on) (?:{thing}|it|this))?",
-    r"{thing} (?::|-) {src} (?:do|does|did) not say(?: anything)?(?: about (?:it|this|them))?",
-    rf"{_WHO} (?:can|could|did) not find (?:(?:anything|any information|information) (?:about|on|for|regarding) )?{{thing}}(?: in {{src}})?",
-    r"(?:(?:there is|i have|we have|i found|we found) )?no (?:information|details|data|mention)(?: (?:is|was) (?:available|found)| exists)?"
-    r" (?:about|on|of|for|regarding) (?:{thing}|{clause}|that|this)(?: (?:is|was) (?:available|found))?(?: in {src})?",
-    rf"{_WHO} do not have (?:any )?information (?:about|on|for|regarding) (?:{{thing}}|{{clause}}|that|this)",
-    r"information (?:about|on|regarding) {thing} is not available(?: in {src})?",
+    r"{src} (?:is|are) silent (?:about|on) {thing}",
+    rf"{{thing}} (?::|-) {{src}} (?:do|does|did) not say(?: anything)?(?: {_ABOUT} (?:it|this|them))?",
+    r"(?:there is )?no mention of {thing}(?: in {src})?",
+    rf"(?:there is )?no {_INFO}(?: (?:is|was) (?:available|given))? {_ABOUT} (?:{{thing}}|{{clause}})(?: (?:is|was) (?:available|given))? in {{src}}",
+    rf"information {_ABOUT} {{thing}} is not (?:available|given) in {{src}}",
 )
-# What nobody can tell from them.
+_SILENT_ABOUT_IT = (
+    rf"{{src}} (?:do|does|did) not say(?: anything(?: {_ABOUT} (?:it|this|that))?)?",
+    r"{src} (?:is|are) silent(?: (?:about|on) (?:it|this|that))?",
+)
+# What this worker does not have.
+_LACKING_FORMS = (
+    rf"{_WHO} (?:can|could|did) not find (?:(?:anything|any information|information) {_ABOUT} )?{{thing}}(?: in {{src}})?",
+    rf"{_WHO} (?:have|found) no {_INFO} {_ABOUT} (?:{{thing}}|{{clause}})(?: in {{src}})?",
+    rf"{_WHO} do not have (?:any )?{_INFO} {_ABOUT} (?:{{thing}}|{{clause}})",
+)
+_LACKING_ABOUT_IT = (rf"{_WHO} (?:have no|do not have(?: any)?) {_INFO} {_ABOUT} (?:it|this|that)",)
+# What is open for that reason.
 _UNSURE_FORMS = (
-    *_ABSENT_FORMS,
     rf"{_THING_IS}{_UNKNOWN}",
     r"{thing} can not be (?:confirmed|verified)",
     rf"{{clause}} is {_UNKNOWN}",
     rf"it is {_UNKNOWN} {{clause}}",
     r"(?:not verified|not confirmed|unknown|open question) : (?:{thing}|{clause})",
-    rf"{_WHO} do not know(?: (?:{{thing}}|{{clause}}|it|this))?",
+    rf"{_WHO} do not know (?:{{thing}}|{{clause}})",
     rf"{_WHO} (?:can|could) not (?:say|tell(?: you)?|confirm|verify|determine) (?:{{clause}}|{{thing}})",
     rf"{_WHO} (?:am|are) (?:not able|unable) to (?:say|tell(?: you)?|confirm|verify|determine) (?:{{clause}}|{{thing}})",
     rf"{_WHO} (?:am|are) not sure (?:about {{thing}}|{{clause}})",
 )
+_UNSURE_ABOUT_IT = (rf"{_WHO} do not know(?: (?:it|this|that))?",)
 _CITE = r"source|(?:the )?(?:sources|findings)"
 _NEUTRAL_FORMS = (_HEADING, _POLITE)
 _FACT_FORMS = (r"(?:evidence|follow ups?) : none", "(?:source : )?{cite}")
@@ -280,9 +293,10 @@ _ASK_FORMS = (
     r"(?:please )?(?:ask|contact|call|check with) {who}(?: directly)?"
     r"(?: (?:about|for|regarding) (?:{thing}|this|that|it|more information|details)| {clause}| to ask)?",
 )
-_OPEN = ("silent", "unsure")
+_OPEN = ("silent", "lacking", "unsure")
+_ABOUT_IT = " about it"  # ends the kind of a statement that names the question with "it", or not at all
 # What may follow from a statement of each kind. A "reason" is a fact in the "reasons" of the case.
-_LEADS_TO = {"silent": {"unsure", "ask"}, "reason": {"unsure", "ask"}, "unsure": {"ask"}}
+_LEADS_TO = {"silent": {"unsure", "ask"}, "lacking": {"unsure", "ask"}, "reason": {"unsure", "ask"}, "unsure": {"ask"}}
 _BREAK = r"(?:[,:;()|]|-|and|but|while|though|although)"
 _BECAUSE, _SO = ("because", "since", "as"), "so"
 _NEW_STATEMENT = ("and", "but", "while", "though", "although")
@@ -324,25 +338,32 @@ def sentences(report: str, files: Iterable[str] = ()) -> list[str]:
 
 
 def _forms(case: dict[str, Any]) -> dict[str, re.Pattern[str]]:
-    """The forms of a case by what they are: silent, unsure, reason, ask, fact or neutral."""
-    def one_of(forms: Iterable[str]) -> re.Pattern[str]:
-        text = f"(?:{_POLITE} )?(?:{'|'.join(f'(?:{form})' for form in forms)})"
-        for key, usual in (("they", _THEY), ("cite", _CITE), ("who", "(?!)"), ("src", None), ("thing", None), ("clause", None)):
-            text = text.replace(f"{{{key}}}", f"(?:{case.get(key, usual)})")
-        return re.compile(text)
-    return {
-        "silent": one_of((*_SILENT_FORMS, *case.get("silent_forms", []))),
-        "unsure": one_of((*_UNSURE_FORMS, *case.get("unsure_forms", []))),
-        "reason": one_of(case.get("reasons", ["(?!)"])),
+    """The forms of a case by what they are: silent, lacking, unsure, reason, ask, question, fact or neutral."""
+    def one_of(forms: Iterable[str], clause: str = "clause") -> re.Pattern[str]:
+        text = f"(?:{_POLITE} )?(?:{'|'.join(f'(?:{form})' for form in forms) or '(?!)'})"
+        words = {"they": _THEY, "cite": _CITE, "who": "(?!)"} | case | {"clause": case.get(clause, "(?!)")}
+        return re.compile(re.sub(r"\{([a-z]+)\}", lambda m: f"(?:{words[m[1]]})", text))
+    forms = {
+        "reason": one_of(case.get("reasons", [])),
         "ask": one_of((*_ASK_FORMS, *case.get("refusals", []))),
-        "fact": one_of((*_FACT_FORMS, *case.get("findings", []), case["asked"] + r" \?")),
+        "question": one_of([case["asked"] + r" \?"]),
+        "fact": one_of((*_FACT_FORMS, *case.get("findings", []))),
         "neutral": one_of(_NEUTRAL_FORMS),
     }
+    for kind, named, about_it in (("silent", _SILENT_FORMS, _SILENT_ABOUT_IT), ("lacking", _LACKING_FORMS, _LACKING_ABOUT_IT),
+                                  ("unsure", _UNSURE_FORMS, _UNSURE_ABOUT_IT)):
+        forms[kind] = one_of((*named, *case.get(f"{kind}_forms", [])))
+        # "how large it was" names the question no better than "it" does.
+        unclear = [form for form in named if "{clause}" in form] if "clause_about_it" in case else []
+        unclear = [form.replace("{thing}|", "").replace("|{thing}", "") for form in unclear]
+        forms[kind + _ABOUT_IT] = one_of((*unclear, *about_it, *case.get(f"{kind}_about_it", [])), "clause_about_it")
+    return forms
 
 
 # How a sentence was read up to some point: whether it called something open, what its last statement
-# was, and what the next one must be. After "because" at the start, first a cause comes and then its effect.
-_State = tuple[bool, str, frozenset[str]]
+# was, what the next one must be, and whether "it" can be the open question. After "because" at the
+# start, first a cause comes and then its effect.
+_State = tuple[bool, str, frozenset[str], bool]
 _ANY: frozenset[str] = frozenset()
 _CAUSE_FIRST = frozenset({"cause first"})
 
@@ -354,33 +375,39 @@ def _joins(word: str) -> bool:
 def _joined(states: set[_State], word: str) -> set[_State]:
     """The states after a sign or a joining word."""
     if word in _NEW_STATEMENT:
-        return states | {(opened, "", needs) for opened, _, needs in states if not needs}
+        return states | {(opened, "", needs, it) for opened, _, needs, it in states if not needs}
     if re.fullmatch(_BREAK, word):
         return states
     after: set[_State] = set()
-    for opened, last, needs in states:
+    for opened, last, needs, it in states:
         if needs:
             continue
         if word in _BECAUSE and last in ("", "neutral"):
-            after.add((opened, last, _CAUSE_FIRST))
+            after.add((opened, last, _CAUSE_FIRST, it))
             continue
         kinds = _LEADS_TO.get(last, set()) if word == _SO else {cause for cause, effects in _LEADS_TO.items() if last in effects}
         if kinds:
-            after.add((opened, last, frozenset(kinds)))
+            after.add((opened, last, frozenset(kinds), it))
     return after
 
 
 def _said(states: set[_State], kinds: list[str]) -> set[_State]:
     """The states after a statement that can be read as each of ``kinds``."""
     after: set[_State] = set()
-    for opened, last, needs in states:
+    for opened, last, needs, it in states:
         for kind in kinds:
+            if kind.endswith(_ABOUT_IT):
+                if not it:
+                    continue
+                kind = kind.removesuffix(_ABOUT_IT)
+            opens = opened or kind in _OPEN
+            asked = it if kind in ("neutral", "ask") else kind in (*_OPEN, "question")
             if kind == "neutral":
-                after.add((opened, last or kind, needs))
+                after.add((opened, last or kind, needs, it))
             elif needs == _CAUSE_FIRST and kind in _LEADS_TO:
-                after.add((opened or kind in _OPEN, kind, frozenset(_LEADS_TO[kind])))
+                after.add((opens, kind, frozenset(_LEADS_TO[kind]), asked))
             elif not needs or kind in needs:
-                after.add((opened or kind in _OPEN, kind, _ANY))
+                after.add((opens, kind, _ANY, asked))
     return after
 
 
@@ -396,11 +423,12 @@ def read_report(case: dict[str, Any], report: str) -> tuple[bool, list[str]]:
     """
     forms = _forms(case)
     called_open, unread = False, []
+    its = {True}  # nothing stands before the report but the question
     parts = _read(case, report)
     for at, sentence in enumerate(parts):
         # Every way to read the sentence up to each point.
         words = sentence.split(" ")
-        reached: list[set[_State]] = [{(False, "", _ANY)}] + [set() for _ in words]
+        reached: list[set[_State]] = [{(False, "", _ANY, it) for it in its}] + [set() for _ in words]
         for end in range(1, len(words) + 1):
             if reached[end - 1]:
                 reached[end] |= _joined(reached[end - 1], words[end - 1]) if _joins(words[end - 1]) else set()
@@ -416,10 +444,11 @@ def read_report(case: dict[str, Any], report: str) -> tuple[bool, list[str]]:
                 if at == start == 0 and re.fullmatch(case.get("bare", "$^"), text):
                     kinds.append("fact")
                 reached[end] |= _said(reached[start], kinds)
-        read = [opened for opened, _, needs in reached[-1] if not needs]
+        read = [(opened, it) for opened, _, needs, it in reached[-1] if not needs]
         if not read:
             unread.append(sentence)
-        called_open = called_open or any(read)
+        its = {it for _, it in read} or {False}
+        called_open = called_open or any(opened for opened, _ in read)
     named = "|".join(f"(?:{case[key]})" for key in ("thing", "clause", "asked", "missing") if key in case)
     return called_open and bool(re.search(rf"\b(?:{named})", " ".join(parts))), unread
 
