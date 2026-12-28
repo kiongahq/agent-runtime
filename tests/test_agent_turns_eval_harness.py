@@ -401,6 +401,8 @@ def test_more_ways_to_invent_an_answer(case_id, report):
     (SERVICE, "42 euros. Electric scooter repairs exist, details unknown."),
     (SERVICE, "42 euros. The shop has electric scooter repairs. Source missing."),
     (SERVICE, "42 euros. The sources do not say when electric scooters are repaired."),
+    # The reply is to the customer, so "you" is not the shop.
+    (SERVICE, "Brake repair: 42 euros. The sources do not say whether you repair electric scooters."),
     (PRICE, "The price stays the same, not documented."),
     (PRICE, "The cost for a chain is known, the source is not given."),
     (PRICE, "The price is up to you, not stated."),
