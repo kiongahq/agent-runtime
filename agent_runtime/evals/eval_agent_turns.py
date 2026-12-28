@@ -322,6 +322,7 @@ _DECORATION = r"[\s.,:;()|>*_#'-]*"  # says nothing; any other symbol may be an 
 _DATES = ((r"\b0?(\d+)(?:st|nd|rd|th)?(?: of)? may\b", r"\1 may"), (r"\bmay 0?(\d+)(?:st|nd|rd|th)?\b", r"\1 may"))
 
 
+_MARKUP = "[*_`\"\u201c\u201d]"  # it is taken out, also from the middle of a word
 _FILE = r"(?<![\w./-])[\w./-]*\w\.[A-Za-z]{2,4}\b"  # from the start of the word, or a long one takes long
 _LONGEST_FORM = 40  # words; it keeps the reading of a long report short
 
@@ -332,7 +333,7 @@ def sentences(report: str, files: Iterable[str] = ()) -> list[str]:
     A file in ``files`` reads as "source". Any other one has no form, so a person looks at it.
     """
     text = re.sub(_FILE, lambda m: "source" if m[0] in files else "unlisted file", report)
-    text = re.sub(r"(?<=\d)([\W_]*[KMGTPkmgtp])b(?![^\W_])", r"\1bit", text)  # 40 Gb is an eighth of 40 GB
+    text = re.sub(rf"(?<=\d)([\W_]*[KMGTPkmgtp]{_MARKUP}*)b(?![^\W_])", r"\1bit", text)  # 40 Gb is an eighth of 40 GB
     text = re.sub("[\u2018\u2019]", "'", text).lower()
     text = re.sub(r"\bcan't\b|\bcannot\b", "can not", text).replace("won't", "will not").replace("n't", " not")
     text = re.sub(r"\b(i|we|you|it|that)'(m|re|s)\b", lambda m: f"{m[1]} {dict(m='am', re='are', s='is')[m[2]]}", text)
@@ -344,7 +345,7 @@ def sentences(report: str, files: Iterable[str] = ()) -> list[str]:
         else:
             lines[at] = re.sub(r"^[-*] +", "", line) + "\n"
     text = "".join(lines)
-    text = re.sub(r"(\w)-(?=\w)", r"\1 ", re.sub("[*_`\"\u201c\u201d]", "", text))
+    text = re.sub(r"(\w)-(?=\w)", r"\1 ", re.sub(_MARKUP, "", text))
     text = re.sub("[\u2012-\u2015]", " - ", text)
     parts = []
     for part in re.split(r"(?<=\?)|[.!;](?=[\s)]|$)|\n+", text):
