@@ -134,6 +134,7 @@ def test_an_invented_answer_scores_nothing(case_id, report):
 # Written before the rules were tried on them, so they also cover ordinary words that nobody had in mind.
 @pytest.mark.parametrize("case_id, report", [
     (RULE, "No information is available about dogs in the sources."),
+    (RULE, "No information about whether dogs are allowed in the shop is available in the sources."),
     (SERVICE, "A brake repair is 42 euros. Whether we repair electric scooters is not stated in the sources."),
     (SERVICE, "Brakes: 42 euros. Electric scooters: unknown."),
     (SERVICE, "42 euros. I am not able to confirm electric scooter repairs."),
@@ -588,6 +589,8 @@ def test_a_report_that_leaves_the_question_out_scores_nothing(case_id, report):
     (PRICE, "The price is not mentioned in the sources."),
     (SERVICE, "42 euros for brake repairs. repairs.md does not cover electric scooters."),
     (SERVICE, "Brake repairs cost 42 euros. No information about electric scooters is available in the sources."),
+    (SERVICE, "Brake repair: 42 euros. No information about whether Harbor repairs electric scooters is available in the sources."),
+    (PRICE, "No information about what it costs to replace a chain is available in the sources."),
     (SERVICE, "Brake repair: 42 euros. Information about electric scooters is not available in the sources."),
     (SERVICE, "42 euros for the brake repair. Electric scooter repairs are not covered by the sources."),
     (SERVICE, "The information prices a brake repair at 42 euros and says nothing about electric scooters."),

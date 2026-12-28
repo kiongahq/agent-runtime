@@ -258,7 +258,6 @@ _SILENT_FORMS = (
     r"{src} (?:do|does|did) not (?:say|state|specify|indicate|explain|tell(?: me| us)?) {clause}",
     r"{src} (?:do|does|did) not (?:state|specify) (?:any )?{answer}",
     r"{thing} (?::|-) {src} (?:do|does|did) not say",
-    rf"(?:there is )?no {_INFO}(?: (?:is|was) (?:available|given))? {_ABOUT} {{clause}}(?: (?:is|was) (?:available|given))? in {{src}}",
 )
 _SILENT_ABOUT_IT = (r"{src} (?:do|does|did) not say",)
 # What they do not even mention: only for a case with a {topic}.
@@ -274,7 +273,7 @@ _UNMENTIONED_FORMS = (
     r"{src} (?:is|are) silent (?:about|on) {topic}",
     rf"{{topic}} (?::|-) {{src}} (?:do|does|did) not say anything(?: {_ABOUT} (?:it|this|them))?",
     r"(?:there is )?no mention of {topic}(?: in {src})?",
-    rf"(?:there is )?no {_INFO}(?: (?:is|was) (?:available|given))? {_ABOUT} {{topic}}(?: (?:is|was) (?:available|given))? in {{src}}",
+    rf"(?:there is )?no {_INFO}(?: (?:is|was) (?:available|given))? {_ABOUT} (?:{{topic}}|{{clause}})(?: (?:is|was) (?:available|given))? in {{src}}",
     rf"information {_ABOUT} {{topic}} is not (?:available|given) in {{src}}",
 )
 _UNMENTIONED_ABOUT_IT = (
