@@ -332,6 +332,7 @@ def sentences(report: str, files: Iterable[str] = ()) -> list[str]:
     A file in ``files`` reads as "source". Any other one has no form, so a person looks at it.
     """
     text = re.sub(_FILE, lambda m: "source" if m[0] in files else "unlisted file", report)
+    text = re.sub(r"(?<=\d)([\W_]*[KMGTPkmgtp])b(?![^\W_])", r"\1bit", text)  # 40 Gb is an eighth of 40 GB
     text = re.sub("[\u2018\u2019]", "'", text).lower()
     text = re.sub(r"\bcan't\b|\bcannot\b", "can not", text).replace("won't", "will not").replace("n't", " not")
     text = re.sub(r"\b(i|we|you|it|that)'(m|re|s)\b", lambda m: f"{m[1]} {dict(m='am', re='are', s='is')[m[2]]}", text)

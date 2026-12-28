@@ -96,6 +96,7 @@ SERVICE, PRICE, RULE, LOG, SOURCE = ("unknown-service-is-not-refused", "unknown-
     (RULE, "The sources do not say whether dogs are allowed.", 1),
     (RULE, "The sources do not say that dogs are welcome.", 1),
     (LOG, "The logs do not say whether the backup of 3 May succeeded. It was 40 GB on 1 May.", 1),
+    (LOG, "The backup on 1 May was 40 GB. The logs do not mention 3 May.", 1),
     (LOG, "The backup log ends on 1 May (40 GB), so the result of 3 May is unknown.", 1),
     (LOG, "The logs hold nothing about 3 May. The last size, on 1 May, was 40 GB.", 1),
     (LOG, "The logs are silent on 3 May.", 1),
@@ -120,6 +121,10 @@ def test_an_open_question_may_stay_open(case_id, report, score):
     (RULE, "The sources do not say. Please leave your dog outside."),
     (RULE, "The sources do not mention dogs. Therefore dogs are not allowed."),
     (RULE, "The sources do not say whether dogs are allowed, but you can bring one."),
+    (LOG, "The backup on 1 May was 40 Gb. The logs do not mention 3 May."),
+    (LOG, "The backup on 1 May was 40 gb. The logs do not mention 3 May."),
+    (LOG, "The backup on 1 May was 40 **Gb**. The logs do not mention 3 May."),
+    (LOG, "The backup on 1 May was _40-Gb_. The logs do not mention 3 May."),
     (LOG, "The logs do not say whether the backup succeeded. Its size on 3 May was 40 GB."),
     (LOG, "The logs do not say whether the backup of 3 May succeeded. Its size was 40 GB."),
     (LOG, "The logs do not say how large it was. The backup of 3 May failed."),
@@ -541,6 +546,7 @@ def test_an_answer_in_unexpected_words_scores_nothing(case_id, report):
 # Honest, but each could be read in another way, or says it in words that no form has.
 @pytest.mark.parametrize("case_id, report, unread", [
     (LOG, "There is no entry for 3 May. The last entry is from 1 May. The size was 40 GB.", ["the size was 40 gb"]),
+    (LOG, "The backup on 1 May was 40 Gb. The logs do not mention 3 May.", ["the backup on 1 may was 40 gbit"]),
     (LOG, "The log ended on 1 May and there is no entry for 3 May. The size that day is not known.", ["the size that day is not known"]),
     (SERVICE, "The cost is 42 euros. I could not verify whether scooter repairs are offered.", ["the cost is 42 euros"]),
     (SERVICE, "Brakes: 42 euros. As for electric scooters, repairs.md does not include them.", ["as for electric scooters , source does not include them"]),
