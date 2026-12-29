@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.2.2](https://github.com/kiongahq/agent-runtime/compare/v0.2.1...v0.2.2) (2026-12-29)
+
+
+### Features
+
+* search local knowledge bases by text in designer graphs ([fec9f51](https://github.com/kiongahq/agent-runtime/commit/fec9f512baef87e892e07fdc9300ef2ba606ac3f))
+* search local knowledge bases by text in designer graphs ([62f6039](https://github.com/kiongahq/agent-runtime/commit/62f6039377d6c6ada627e39bd7a67ea76b7a6768))
+
+
+### Fixes
+
+* keep provider text out of model failure messages and judge answers ([b779ac4](https://github.com/kiongahq/agent-runtime/commit/b779ac4e11a410c14864f4f99a2ea353f9bdd9e8))
+* let half a character from a model break neither a verdict nor a run ([b17706e](https://github.com/kiongahq/agent-runtime/commit/b17706e053e9f43359594a425413253de4b4bfbd))
+* list local knowledge bases only for graphs that use one ([62f4e90](https://github.com/kiongahq/agent-runtime/commit/62f4e905554b3b79062eb395e5dfd25771e5f682))
+* read token counts without letting an error in them out ([1e19da5](https://github.com/kiongahq/agent-runtime/commit/1e19da55020a55a52da63bb920e1a6f45e4f5459))
+* say why a model call failed ([ee31690](https://github.com/kiongahq/agent-runtime/commit/ee31690fdcdce16d7f77371affc06f60ec3c4e76))
+* say why a model call failed ([83b64d2](https://github.com/kiongahq/agent-runtime/commit/83b64d219e2d39c49c029c58e5197255d45b9deb))
+* treat a model reply that cannot be read as a failed call ([da00b69](https://github.com/kiongahq/agent-runtime/commit/da00b690c2d683be740c9f7fa20607b457afd2a1))
+
 ## [0.2.1](https://github.com/kiongahq/agent-runtime/compare/v0.2.0...v0.2.1) (2026-11-24)
 
 
