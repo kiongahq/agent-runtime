@@ -14,12 +14,12 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 
 from agent_runtime import agent_turns as module
 from agent_runtime.agent_turn_mock import MARKER, SAFE_COMMAND, ScriptedTurnModel
+from agent_runtime.model_errors import parse_retry_after
 from agent_runtime.agent_turns import (
     AgentTurnRequest,
     AgentTurns,
     UserMessage,
     classify,
-    parse_retry_after,
     to_langchain_messages,
 )
 from agent_runtime.designer import create_app
@@ -399,6 +399,20 @@ def test_a_wrapped_provider_error_is_still_classified():
 def test_an_unknown_exception_is_model_error_with_the_class_name_only():
     mapped = classify(KeyError(f"prompt {CANARY}"))
     assert mapped.code == "model_error" and "KeyError" in mapped.message and CANARY not in mapped.message
+
+
+@pytest.mark.parametrize("answer, kind", [
+    ({"error": {"message": f"{CANARY} is not loaded", "code": "x"}}, "ValueError"),
+    ({"object": "chat.completion", "choices": None}, "TypeError"),
+    ({"object": "chat.completion"}, "TypeError"),
+])
+def test_an_answer_that_is_none_says_so(monkeypatch, provider, answer, kind):
+    """Some servers send an error, or nothing, with status 200."""
+    use_backend(monkeypatch, "openai-compatible", provider.url)
+    provider.responses.append((200, {}, answer))
+    error = post(client(), turn())["error"]
+    assert error["code"] == "model_error" and CANARY not in error["message"]
+    assert error["message"] == f"the model provider gave no usable answer; its log may say why ({kind})"
 
 
 def test_a_malformed_tool_call_is_model_error(monkeypatch, provider):

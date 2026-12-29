@@ -98,6 +98,50 @@ LINEAR = [("input", "input"), ("prompt", "prompt", {"template": "Say hi to {inpu
 LINEAR_EDGES = [("input", "prompt"), ("prompt", "model"), ("model", "output")]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streams", [True, False])
+@pytest.mark.parametrize("failure, reason", [
+    (ValueError("secret answer"), "the model provider gave no usable answer; its log may say why (ValueError)"),
+    (ConnectionError("secret host"), "could not reach the model provider (ConnectionError)"),
+])
+async def test_a_failed_model_call_says_what_happened(failure, reason, streams):
+    class Broken:
+        async def ainvoke(self, messages):
+            raise failure
+
+    async def astream(self, messages):
+        raise failure
+        yield  # makes this a stream
+
+    if streams:
+        Broken.astream = astream
+    events = await collect(graph(LINEAR, LINEAR_EDGES), llm_factory=Broken)
+    assert final(events)["error"]["message"].endswith(reason) and "secret" not in json.dumps(events)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("broken", ["content", "usage_metadata", "an entry"])
+async def test_a_model_reply_that_cannot_be_read_keeps_its_text_out_of_the_events(broken):
+    class Reply:
+        content, usage_metadata = "fine", None
+
+    def fail(self):
+        raise ValueError("secret answer")
+
+    if broken == "an entry":
+        Reply.usage_metadata = type("Counts", (dict,), {"get": lambda self, *_: fail(self)})()
+    else:
+        setattr(Reply, broken, property(fail))
+
+    class Odd:
+        async def ainvoke(self, messages):
+            return Reply()
+
+    events = await collect(graph(LINEAR, LINEAR_EDGES), llm_factory=Odd)
+    assert "secret" not in json.dumps(events)
+    assert (final(events)["type"] == "run.failed") == (broken == "content")
+
+
 # Contract copies --------------------------------------------------------------
 
 @pytest.mark.skipif(not CONTRACTS.is_dir(), reason="sibling contracts checkout not present")

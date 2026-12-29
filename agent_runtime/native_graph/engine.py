@@ -24,7 +24,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Callable
 
-from ..reporting import Usage
+from ..model_errors import describe
+from ..reporting import Usage, reported_tokens
 from . import conditions, registry
 from .resources import ResourceError, Resources
 from .validate import topological_order
@@ -47,6 +48,7 @@ SECRET_PATTERNS = [
 
 
 def redact(text: str, limit: int = PREVIEW_LIMIT) -> str:
+    text = text.encode("utf-8", "replace").decode()  # half a character has no encoding
     for pattern, replacement in SECRET_PATTERNS:
         text = pattern.sub(replacement, text)
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -342,8 +344,8 @@ class Executor:
             text = to_text(value)
         messages.append(HumanMessage(content=text))
         reply = None
-        llm = self.llm()
         try:
+            llm = self.llm()
             if hasattr(llm, "astream"):
                 # Each streamed chunk becomes a node.delta; the sum is the reply.
                 async for chunk in llm.astream(messages):
@@ -353,15 +355,14 @@ class Executor:
                         emit("node.delta", delta=redact(delta))
             else:
                 reply = await llm.ainvoke(messages)
+            if reply is None:
+                raise NodeError("node_error", "model returned no output")
+            content = reply.content if isinstance(reply.content, str) else json.dumps(reply.content, ensure_ascii=False)
+            usage = Usage(*reported_tokens(reply))
         except NodeError:
             raise
         except Exception as error:
-            raise NodeError("node_error", f"model call failed: {type(error).__name__}") from None
-        if reply is None:
-            raise NodeError("node_error", "model returned no output")
-        metadata = getattr(reply, "usage_metadata", None) or {}
-        usage = Usage(int(metadata.get("input_tokens", 0)), int(metadata.get("output_tokens", 0)))
-        content = reply.content if isinstance(reply.content, str) else json.dumps(reply.content, ensure_ascii=False)
+            raise NodeError("node_error", describe(error)[1]) from None
         return NodeResult("out", Value("text", content), usage)
 
     async def _nested(self, node: dict[str, Any], text: str) -> tuple[str, Usage]:
