@@ -37,10 +37,14 @@ class Resources:
     async def invoke_connection(self, connection_id: str, payload: Any) -> Any:
         raise ResourceError(503, "API connections are unavailable")
 
-    async def knowledge_dimensions(self, knowledge_base_id: str) -> int:
+    async def knowledge_dimensions(self, knowledge_base_id: str) -> int | None:
+        """The base's vector size, or None when the gateway's local index searches it by text."""
         raise ResourceError(503, "knowledge bases are unavailable")
 
     async def search_knowledge(self, knowledge_base_id: str, vector: list[float], limit: int) -> list[dict[str, Any]]:
+        raise ResourceError(503, "knowledge bases are unavailable")
+
+    async def search_knowledge_text(self, knowledge_base_id: str, query: str, limit: int) -> list[dict[str, Any]]:
         raise ResourceError(503, "knowledge bases are unavailable")
 
     async def dataset_object(self, dataset_id: str, key: str) -> dict[str, Any]:
@@ -97,19 +101,38 @@ class GatewayResources(Resources):
     async def invoke_connection(self, connection_id: str, payload: Any) -> Any:
         return await self._request("POST", f"/agent-api-connections/{_segment(connection_id)}/invoke", payload)
 
-    async def knowledge_dimensions(self, knowledge_base_id: str) -> int:
-        listing = await self._request("GET", "/knowledge-bases")
-        for item in listing.get("items", []) if isinstance(listing, dict) else []:
-            if isinstance(item, dict) and item.get("id") == knowledge_base_id:
-                dimensions = item.get("dimensions")
-                if isinstance(dimensions, int) and 1 <= dimensions <= 65536:
-                    return dimensions
+    async def knowledge_dimensions(self, knowledge_base_id: str) -> int | None:
+        # "for=agents" adds local indexes, and there can be many of them. Ask for
+        # them only when the base is not a vector base, so a graph without local
+        # knowledge never depends on their number. An older gateway ignores it.
+        for path in ("/knowledge-bases", "/knowledge-bases?for=agents"):
+            listing = await self._request("GET", path)
+            for item in listing.get("items", []) if isinstance(listing, dict) else []:
+                if isinstance(item, dict) and item.get("id") == knowledge_base_id:
+                    if item.get("backend") == "local":
+                        return None
+                    dimensions = item.get("dimensions")
+                    if isinstance(dimensions, int) and 1 <= dimensions <= 65536:
+                        return dimensions
         raise ResourceError(404, "knowledge base not found")
 
     async def search_knowledge(self, knowledge_base_id: str, vector: list[float], limit: int) -> list[dict[str, Any]]:
-        result = await self._request(
-            "POST", f"/knowledge-bases/{_segment(knowledge_base_id)}/search", {"vector": vector, "limit": limit}
-        )
+        return await self._search(knowledge_base_id, {"vector": vector, "limit": limit})
+
+    async def search_knowledge_text(self, knowledge_base_id: str, query: str, limit: int) -> list[dict[str, Any]]:
+        try:
+            return await self._search(knowledge_base_id, {"query": query, "limit": limit})
+        except ResourceError as error:
+            if error.status == 422:
+                raise ResourceError(422, "this knowledge base needs a search query of 1 to 4000 characters") from None
+            if error.status == 403:
+                raise ResourceError(
+                    403, "Kionga refused this knowledge search: check project access, the selected sources and guardrails"
+                ) from None
+            raise
+
+    async def _search(self, knowledge_base_id: str, payload: dict[str, Any]) -> list[dict[str, Any]]:
+        result = await self._request("POST", f"/knowledge-bases/{_segment(knowledge_base_id)}/search", payload)
         items = result.get("items", []) if isinstance(result, dict) else []
         return [
             {"text": str(item.get("text", "")), "score": item.get("score"), "metadata": item.get("metadata") or {}}
