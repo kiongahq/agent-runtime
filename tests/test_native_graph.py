@@ -50,6 +50,10 @@ class FakeResources(Resources):
         return await self._result("search_knowledge", [{"text": "Refunds take 5 days.", "score": 0.9}],
                                   knowledge_base_id, len(vector), limit)
 
+    async def search_knowledge_text(self, knowledge_base_id, query, limit):
+        return await self._result("search_knowledge_text", [{"text": "Orders arrive Monday.", "score": 0.7}],
+                                  knowledge_base_id, query, limit)
+
     async def dataset_object(self, dataset_id, key):
         return await self._result("dataset_object", {"content": "Plan: Gold", "truncated": False}, dataset_id, key)
 
@@ -246,6 +250,23 @@ async def test_documents_and_json_convert_to_text():
     events = await collect(document, text="refund", resources=resources, allow_side_effects=True)
     assert final(events)["output"] == 'Refunds take 5 days. / {"ok":true,"echo":{"input":"refund"}}'
     assert ("search_knowledge", "kb-1", 16, 2) in resources.calls
+
+
+@pytest.mark.asyncio
+async def test_a_local_knowledge_base_is_searched_by_text_without_embedding(monkeypatch):
+    def no_embedding(*args, **kwargs):
+        raise AssertionError("a local base must not be embedded")
+
+    monkeypatch.setattr("kionga.agents.HashingEmbedder", no_embedding)
+    resources = FakeResources(knowledge_dimensions=None)
+    document = graph(
+        [("input", "input"), ("kb", "knowledge", {"knowledge_base": "kb-1", "query": "about {input}", "limit": "2"}),
+         ("output", "output")],
+        [("input", "kb"), ("kb", "output")],
+    )
+    events = await collect(document, text="orders", resources=resources)
+    assert final(events)["output"] == "Orders arrive Monday."
+    assert resources.calls == [("knowledge_dimensions", "kb-1"), ("search_knowledge_text", "kb-1", "about orders", 2)]
 
 
 @pytest.mark.asyncio
